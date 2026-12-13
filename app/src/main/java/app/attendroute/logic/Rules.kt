@@ -1,0 +1,95 @@
+package app.attendroute.logic
+
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+
+/** 화면·알림과 상관없는 계산 규칙. 단위 시험으로 확인한다. */
+object Rules {
+
+    /** 기록에 쓰는 날짜 문자열(yyyy-MM-dd). */
+    fun dayKey(date: LocalDate): String = date.toString()
+
+    /**
+     * 연속 출석 일수.
+     * [doneDays] = 출석한 날(그날 남은 곳이 없고 완료가 1곳 이상인 날)의 날짜 문자열.
+     * 오늘이 출석한 날이면 오늘부터, 아니면 어제부터 거꾸로 센다. 하루라도 비면 멈춘다.
+     */
+    fun streak(doneDays: Set<String>, today: LocalDate): Int {
+        var day = if (dayKey(today) in doneDays) today else today.minusDays(1)
+        var count = 0
+        while (dayKey(day) in doneDays) {
+            count++
+            day = day.minusDays(1)
+        }
+        return count
+    }
+
+    /** [now] 이후 처음 오는 [time]. 같은 분이 이미 지났으면 다음 날. */
+    fun nextTrigger(now: LocalDateTime, time: LocalTime): LocalDateTime {
+        val todayAt = now.toLocalDate().atTime(time)
+        return if (todayAt.isAfter(now)) todayAt else todayAt.plusDays(1)
+    }
+
+    /**
+     * 남은 출석이 있을 때 다시 알릴 다음 시각.
+     * 정한 시각에서 1시간씩 더한 시각 중 [now] 뒤의 첫 시각이고, 자정을 넘으면 null(그날은 끝).
+     * 정한 시각 전이면 null(첫 알림이 따로 있다).
+     */
+    fun nextHourly(now: LocalDateTime, time: LocalTime): LocalDateTime? {
+        val today = now.toLocalDate()
+        var t = today.atTime(time)
+        if (!now.isAfter(t) && now != t) return null
+        while (!t.isAfter(now)) t = t.plusHours(1)
+        return if (t.toLocalDate() == today) t else null
+    }
+
+    /** 돌아오면 다음 곳을 열기까지 기다리는 초. */
+    const val AUTO_NEXT_SECONDS = 3
+
+    /** 이보다 짧게 다녀오면 열기 실패·즉시 복귀로 보고 완료로 치지 않는다. */
+    const val MIN_VISIT_MS = 3_000L
+
+    /** 출석 화면에 [awayMs] 동안 다녀왔을 때 완료로 칠지. */
+    fun countsAsVisit(awayMs: Long): Boolean = awayMs >= MIN_VISIT_MS
+
+    /** 주소의 사이트 이름(www. 뺌, 소문자). 주소가 아니면 null. */
+    fun hostOf(url: String): String? =
+        runCatching { java.net.URI(url).host }.getOrNull()?.lowercase()?.removePrefix("www.")
+
+    /**
+     * 새로 공유받은 출석 화면이 이미 등록한 곳과 같은 곳인지.
+     * 같은 앱으로 등록했거나(앱 첫 화면만 등록한 곳 포함) 같은 사이트면 같은 곳으로 보고 "바꿀까요?"를 묻는다.
+     */
+    fun sameSite(oldUrl: String, oldPkg: String?, newUrl: String, newPkg: String?): Boolean {
+        if (newPkg != null && oldPkg == newPkg) return true
+        val a = hostOf(oldUrl) ?: return false
+        return a == hostOf(newUrl)
+    }
+
+    private val urlInText = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
+
+    /** 공유받은 글에서 첫 주소를 꺼낸다. 없으면 null. */
+    fun extractUrl(text: String?): String? =
+        text?.let { urlInText.find(it)?.value?.trimEnd('.', ',', ')', ']') }
+
+    /**
+     * 사용자가 입력한 주소를 저장할 형태로 바꾼다.
+     * 앞뒤 공백을 지우고, 스킴이 없으면 https:// 를 붙인다. 형식이 틀리면 null.
+     */
+    fun normalizeUrl(input: String): String? {
+        val trimmed = input.trim()
+        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return null
+        val withScheme = if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://").containsMatchIn(trimmed)) {
+            trimmed
+        } else {
+            "https://$trimmed"
+        }
+        val uri = runCatching { java.net.URI(withScheme) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        if (scheme != "http" && scheme != "https") return null
+        val host = uri.host ?: return null
+        if (!host.contains('.')) return null
+        return withScheme
+    }
+}
