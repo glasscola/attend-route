@@ -29,7 +29,8 @@
 `app/src/main/java/app/attendroute/MainActivity.kt`, `data/Repo.kt`(registerShared, addPlace, replaceUrl, registerAppHome), `data/Settings.kt`(pendingPkg), `logic/Rules.kt`(hostOf, sameSite), `app/src/main/AndroidManifest.xml`(singleTask, 브라우저 확인용 queries), `app/src/test/java/app/attendroute/CatalogTest.kt`(+1).
 
 ### ④ 버전·배포
-0.1.0(1) 그대로, git 없음, 미배포.
+0.1.0(1) 그대로, 미배포(APK 릴리스 없음 — 정식 서명 키 교체 전).
+git: 2026-12-13 저장소 생성, `main` 첫 커밋 `174a001`을 GitHub `glasscola/attend-route`(공개)에 올림. 작성자는 GitHub noreply 이메일. 로컬 전용(올리지 않음): 개발 지침 파일, 무관한 아이디어 노트(`.git/info/exclude`).
 
 ### ⑤ 시험 (노트9, 출시 빌드)
 | 시험 | 기대 | 실제 | 판정 |
