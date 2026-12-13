@@ -1,0 +1,19 @@
+{
+  "build": [
+    "cmd.exe",
+    "/d",
+    "/c",
+    "gradlew.bat",
+    "assembleDebug"
+  ],
+  "test": [
+    "cmd.exe",
+    "/d",
+    "/c",
+    "gradlew.bat",
+    "testDebugUnitTest"
+  ],
+  "prerequisites": [
+    "local.properties"
+  ]
+}
