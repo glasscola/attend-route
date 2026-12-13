@@ -1,6 +1,11 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- A안: 흰 바탕, 짙은 남색 글자. 화면 색은 ui/Theme.kt와 같다. -->
     <style name="Theme.AttendRoute" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#FFFFFFFF</item>
+        <item name="android:windowBackground">@color/attend_white</item>
+        <item name="android:colorAccent">@color/attend_blue</item>
+        <item name="android:statusBarColor">@color/attend_white</item>
         <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">@color/attend_white</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
     </style>
 </resources>

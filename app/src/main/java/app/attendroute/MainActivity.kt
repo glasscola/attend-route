@@ -2,6 +2,7 @@ package app.attendroute
 
 import android.app.TimePickerDialog
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -12,43 +13,33 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import android.content.pm.PackageManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -59,10 +50,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -72,6 +72,30 @@ import app.attendroute.data.Place
 import app.attendroute.data.Repo
 import app.attendroute.logic.Catalog
 import app.attendroute.logic.Rules
+import app.attendroute.ui.AppDialog
+import app.attendroute.ui.AppSwitch
+import app.attendroute.ui.AttendTheme
+import app.attendroute.ui.BottomTabs
+import app.attendroute.ui.BrandBar
+import app.attendroute.ui.DialogActions
+import app.attendroute.ui.Dim
+import app.attendroute.ui.FieldShape
+import app.attendroute.ui.Figure
+import app.attendroute.ui.IconAction
+import app.attendroute.ui.Ink
+import app.attendroute.ui.Line
+import app.attendroute.ui.LineIcons
+import app.attendroute.ui.Mark
+import app.attendroute.ui.Notice
+import app.attendroute.ui.PrimaryButton
+import app.attendroute.ui.ProgressLine
+import app.attendroute.ui.SecondaryButton
+import app.attendroute.ui.SectionTitle
+import app.attendroute.ui.StatusMark
+import app.attendroute.ui.SubText
+import app.attendroute.ui.TextAction
+import app.attendroute.ui.VBar
+import app.attendroute.ui.fieldColors
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -121,7 +145,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF3D5AFE))) {
+            AttendTheme {
                 AppScreen()
             }
         }
@@ -293,7 +317,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun AppScreen() {
         val places by repo.dao.placesFlow().collectAsState(initial = emptyList())
@@ -308,21 +331,11 @@ class MainActivity : ComponentActivity() {
         var grid by remember { mutableStateOf<GridMode?>(null) }
         var homeAdded by remember { mutableStateOf<Place?>(null) }
 
-
         Scaffold(
-            topBar = { TopAppBar(title = { Text("출석 루트", fontWeight = FontWeight.Bold) }) },
-            bottomBar = {
-                NavigationBar {
-                    listOf("오늘", "장소", "설정").forEachIndexed { i, label ->
-                        NavigationBarItem(
-                            selected = tab == i,
-                            onClick = { tab = i },
-                            icon = { Text(listOf("✓", "≡", "⚙")[i], fontSize = 18.sp) },
-                            label = { Text(label) },
-                        )
-                    }
-                }
-            },
+            containerColor = Ink.White,
+            contentColor = Ink.Navy,
+            topBar = { BrandBar("출석 루트") },
+            bottomBar = { BottomTabs(tab, TABS) { tab = it } },
         ) { pad ->
             Column(Modifier.padding(pad).fillMaxSize()) {
                 when (tab) {
@@ -361,26 +374,29 @@ class MainActivity : ComponentActivity() {
             }
         }
         homeAdded?.let { p ->
-            AlertDialog(
-                onDismissRequest = { homeAdded = null },
-                title = { Text("등록했어요") },
-                text = {
-                    Text(
-                        "${p.name}: 앱 첫 화면이 열려요. 출석 메뉴는 직접 눌러 주세요.\n" +
-                            "나중에 출석체크 화면에서 공유하면 그 화면이 바로 열리게 바꿀 수 있어요.",
-                    )
+            AppDialog(
+                title = "등록했어요",
+                titleIcon = LineIcons.CheckCircle,
+                onDismiss = { homeAdded = null },
+                actions = {
+                    DialogActions {
+                        TextAction("메모 남기기", onClick = { homeAdded = null; editing = Draft.of(p) })
+                        PrimaryButton("확인", onClick = { homeAdded = null })
+                    }
                 },
-                confirmButton = { TextButton(onClick = { homeAdded = null }) { Text("확인") } },
-                dismissButton = {
-                    TextButton(onClick = { homeAdded = null; editing = Draft.of(p) }) { Text("메모 남기기") }
-                },
-            )
+            ) {
+                Text(shownName(p), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("앱 첫 화면이 열려요. 출석 메뉴는 직접 눌러 주세요.")
+                SubText("나중에 출석 화면에서 공유하면 그 화면이 바로 열리게 바꿀 수 있어요.")
+            }
         }
         outcome?.let { o -> ShareOutcomeDialog(o, onRename = { editing = Draft.of(it) }) }
         editing?.let { draft ->
             PlaceDialog(draft, onDismiss = { editing = null })
         }
     }
+
+    // ───────────────────────── 오늘 ─────────────────────────
 
     @Composable
     private fun TodayTab(
@@ -402,230 +418,380 @@ class MainActivity : ComponentActivity() {
         val remaining = active.count { it.id !in byId }
         val streak = Rules.streak(doneDays.toSet(), LocalDate.now())
         val resting = repo.settings.restDay == repo.today()
+        // 아래는 표시용 집계(켜 둔 곳만, 기존 기록을 그대로 읽는다). 건너뜀은 완료 수에 넣지 않는다.
+        val doneCount = active.count { byId[it.id]?.status == Repo.STATUS_DONE }
+        val skippedCount = active.count { byId[it.id]?.status == Repo.STATUS_SKIPPED }
+        val current = places.firstOrNull { it.id == running }
+        val nextId = auto?.next?.id
+            ?: current?.id?.takeIf { it !in byId }
+            ?: active.firstOrNull { it.id !in byId }?.id
 
-        LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = Dim.Screen, end = Dim.Screen, bottom = 24.dp),
+        ) {
+            item {
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    when {
+                        auto != null -> AutoSummary(auto, places, byId, remaining)
+                        active.isEmpty() -> EmptySummary(places.isNotEmpty(), streak, resting, onAdd)
+                        else -> {
+                            StatusLine("오늘 남은 출석")
+                            if (remaining == 0) Figure("0", "곳 · 오늘 출석 끝") else Figure("$remaining", "곳")
+                        }
+                    }
+                    if (active.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        ProgressLine(doneCount.toFloat() / active.size)
+                        Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                            Text(
+                                "$doneCount / ${active.size} 완료" + if (skippedCount > 0) " · ${skippedCount}곳 건너뜀" else "",
+                                color = Ink.Sub, modifier = Modifier.weight(1f),
+                            )
+                            Text("연속 ${streak}일" + if (resting) " · 오늘은 쉬는 날" else "", color = Ink.Sub)
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    when {
+                        auto != null -> AutoActions(auto, byId, remaining)
+                        current != null -> RunningBlock(current, active, byId.keys)
+                        remaining > 0 && running == null -> PrimaryButton(
+                            "출석 시작",
+                            onClick = { scope.launch { startNext() } },
+                            modifier = Modifier.fillMaxWidth(),
+                            trailing = LineIcons.ArrowRight,
+                        )
+                    }
+                }
+            }
             if (seeded.isNotEmpty()) {
                 item {
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFE6F4EA))) {
-                        Column(Modifier.padding(12.dp).fillMaxWidth()) {
-                            Text("설치된 출석 앱을 찾아 등록했어요", fontWeight = FontWeight.SemiBold)
-                            Text(seeded.joinToString(", "))
-                            Text("장소 탭에서 끄거나 지울 수 있어요.", color = Color.Gray, fontSize = 13.sp)
-                            TextButton(onClick = { seededNames.value = emptyList() }) { Text("확인") }
-                        }
+                    Notice(
+                        "설치된 출석 앱을 찾아 등록했어요",
+                        seeded.joinToString(", ") + "\n장소 탭에서 끄거나 지울 수 있어요.",
+                        Modifier.padding(top = 16.dp),
+                    ) {
+                        TextAction("확인", onClick = { seededNames.value = emptyList() })
                     }
                 }
             }
             if (!canNotify && Build.VERSION.SDK_INT >= 33) {
                 item {
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE))) {
-                        Column(Modifier.padding(12.dp).fillMaxWidth()) {
-                            Text("매일 ${repo.settings.notifyTime}에 출석 알림을 보내려면 허용해 주세요.")
-                            Button(onClick = { permission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }) {
-                                Text("알림 허용")
-                            }
-                        }
+                    Notice(
+                        "매일 ${repo.settings.notifyTime}에 출석 알림을 보내려면 허용해 주세요.",
+                        modifier = Modifier.padding(top = 16.dp),
+                        accent = Ink.Red,
+                    ) {
+                        PrimaryButton("알림 허용", onClick = { permission.launch(android.Manifest.permission.POST_NOTIFICATIONS) })
                     }
                 }
             }
-            if (auto != null) {
-                item { AutoNextCard(auto, places, byId, remaining, streak) }
-            }
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFE8EAFF))) {
-                    Column(Modifier.padding(16.dp).fillMaxWidth()) {
-                        Text(
-                            if (active.isEmpty()) "출석할 곳을 등록하세요"
-                            else if (remaining == 0) "오늘 출석 끝!" else "오늘 ${remaining}곳 남음",
-                            fontSize = 22.sp, fontWeight = FontWeight.Bold,
-                        )
-                        Text("연속 ${streak}일" + if (resting) " · 오늘은 쉬는 날" else "")
-                        if (active.isEmpty()) {
-                            Spacer(Modifier.padding(4.dp))
-                            Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("＋ 출석 화면 추가") }
-                        }
-                        Spacer(Modifier.padding(4.dp))
-                        if (remaining > 0 && running == null && auto == null) {
-                            Button(onClick = { scope.launch { startNext() } }, modifier = Modifier.fillMaxWidth()) {
-                                Text("출석 시작")
-                            }
-                        }
-                    }
-                }
-            }
-            val current = places.firstOrNull { it.id == running }
-            if (current != null && auto == null) {
-                item { ProgressCard(current, active, byId.keys) }
-            }
-            items(active, key = { it.id }) { place ->
-                val rec = byId[place.id]
-                Card {
-                    Row(Modifier.padding(12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(place.name, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                when (rec?.status) {
-                                    Repo.STATUS_DONE -> "완료"
-                                    Repo.STATUS_SKIPPED -> "건너뜀"
-                                    else -> "남음"
-                                },
-                                color = if (rec == null) Color(0xFF3D5AFE) else Color.Gray,
-                            )
-                        }
-                        if (rec == null) {
-                            TextButton(onClick = { openPlace(place) }) { Text("열기") }
-                        } else {
-                            TextButton(onClick = { scope.launch { repo.unmark(place.id) } }) { Text("되돌리기") }
-                        }
-                    }
+            if (active.isNotEmpty()) {
+                item { SectionTitle("출석 목록", Modifier.padding(top = 24.dp, bottom = 4.dp)) }
+                items(active, key = { it.id }) { place ->
+                    val rec = byId[place.id]
+                    TodayRow(
+                        place = place,
+                        status = rec?.status,
+                        isNext = place.id == nextId,
+                        inProgress = place.id == running && rec == null,
+                        onOpen = { openPlace(place) },
+                        onUndo = { scope.launch { repo.unmark(place.id) } },
+                    )
                 }
             }
         }
     }
 
     @Composable
-    private fun ProgressCard(place: Place, active: List<Place>, recorded: Set<Long>) {
+    private fun StatusLine(text: String, icon: ImageVector? = null) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            if (icon != null) {
+                Icon(icon, null, tint = Ink.Blue, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(text, color = Ink.Sub, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+
+    @Composable
+    private fun EmptySummary(hasPlaces: Boolean, streak: Int, resting: Boolean, onAdd: () -> Unit) {
+        Text(
+            "출석할 곳을 등록하세요", fontSize = 22.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        if (hasPlaces) SubText("장소 탭에서 다시 켤 수 있어요.", Modifier.padding(top = 4.dp))
+        SubText("연속 ${streak}일" + if (resting) " · 오늘은 쉬는 날" else "", Modifier.padding(top = 4.dp))
+        Spacer(Modifier.height(16.dp))
+        PrimaryButton("출석 화면 추가", onClick = onAdd, modifier = Modifier.fillMaxWidth(), leading = LineIcons.Plus)
+    }
+
+    /** 돌아온 직후: 같은 자리에 "3초 뒤 ○○", 멈춘 뒤에는 남은 곳. */
+    @Composable
+    private fun AutoSummary(auto: AutoNext, places: List<Place>, byId: Map<Long, CheckRecord>, remaining: Int) {
+        val doneName = places.firstOrNull { it.id == auto.doneId }?.let { shownName(it) } ?: "방금 연 곳"
+        val status = byId[auto.doneId]?.status
+        val next = auto.next
+        val counting = !auto.paused && next != null
+        val result = when (status) {
+            Repo.STATUS_DONE -> "$doneName 완료로 기록"
+            Repo.STATUS_SKIPPED -> "$doneName 건너뜀으로 고침"
+            else -> "$doneName 남음으로 되돌림"
+        }
+        StatusLine(
+            if (counting || remaining == 0) result else "멈췄어요 · $result",
+            icon = if (status == Repo.STATUS_DONE) LineIcons.Check else null,
+        )
+        when {
+            counting && next != null -> Figure("${auto.secs}", "초 뒤 ${shownName(next)}")
+            remaining == 0 -> Figure("0", "곳 · 오늘 출석 끝")
+            else -> Figure("$remaining", "곳 남음")
+        }
+    }
+
+    @Composable
+    private fun AutoActions(auto: AutoNext, byId: Map<Long, CheckRecord>, remaining: Int) {
+        val scope = rememberCoroutineScope()
+        val status = byId[auto.doneId]?.status
+        if (!auto.paused && auto.next != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrimaryButton("멈춤", onClick = { pauseCountdown() }, modifier = Modifier.weight(1f), leading = LineIcons.Pause)
+                SecondaryButton("지금 열기", onClick = { scope.launch { startNext() } }, modifier = Modifier.weight(1f))
+            }
+        } else {
+            if (remaining > 0 || status == Repo.STATUS_DONE) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (remaining > 0) {
+                        PrimaryButton("계속", onClick = { scope.launch { startNext() } }, modifier = Modifier.weight(1f))
+                    }
+                    if (status == Repo.STATUS_DONE) {
+                        SecondaryButton(
+                            "건너뜀으로",
+                            onClick = { scope.launch { repo.markSkippedInstead(auto.doneId) } },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
+                if (status != null) {
+                    TextAction("되돌리기", onClick = { scope.launch { repo.unmark(auto.doneId) } }, color = Ink.Sub)
+                }
+                TextAction("닫기", onClick = { autoNext.value = null; runningId.value = null }, color = Ink.Navy)
+            }
+        }
+    }
+
+    /** 출석 화면을 열어 둔 동안(또는 바로 돌아왔을 때) 고르는 조작. */
+    @Composable
+    private fun RunningBlock(place: Place, active: List<Place>, recorded: Set<Long>) {
         val scope = rememberCoroutineScope()
         val index = active.indexOfFirst { it.id == place.id } + 1
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4E0))) {
-            Column(Modifier.padding(16.dp).fillMaxWidth()) {
-                Text("진행 중 ${index}/${active.size}", color = Color.Gray)
-                Text(place.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                if (place.memo.isNotBlank()) Text(place.memo)
-                Text(
-                    "출석 화면에서 직접 출석하고 돌아오면 완료로 기록하고 다음 곳을 열어요. " +
-                        "바로 돌아왔거나 열리지 않았으면 아래에서 고르세요.",
-                    color = Color.Gray, fontSize = 13.sp,
+        Column(Modifier.fillMaxWidth()) {
+            Line()
+            Text(
+                "진행 중 ${index}/${active.size}", color = Ink.Blue, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+            Text(
+                shownName(place), fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            if (place.memo.isNotBlank()) Text(place.memo, modifier = Modifier.padding(top = 4.dp))
+            SubText(
+                "출석 화면에서 직접 출석하고 돌아오면 완료로 기록하고 다음 곳을 열어요. " +
+                    "바로 돌아왔거나 열리지 않았으면 아래에서 고르세요.",
+                Modifier.padding(top = 6.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrimaryButton(
+                    "완료하고 다음",
+                    onClick = { scope.launch { repo.mark(place.id, Repo.STATUS_DONE); startNext() } },
+                    modifier = Modifier.weight(1f),
+                    enabled = place.id !in recorded,
                 )
-                Spacer(Modifier.padding(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = { scope.launch { repo.mark(place.id, Repo.STATUS_DONE); startNext() } },
-                        enabled = place.id !in recorded,
-                    ) { Text("완료하고 다음") }
-                    OutlinedButton(
-                        onClick = { scope.launch { repo.mark(place.id, Repo.STATUS_SKIPPED); startNext() } },
-                        enabled = place.id !in recorded,
-                    ) { Text("건너뛰기") }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { openRoute(place) }) { Text("다시 열기") }
-                    TextButton(onClick = { runningId.value = null }) { Text("그만하기") }
-                }
+                SecondaryButton(
+                    "건너뛰기",
+                    onClick = { scope.launch { repo.mark(place.id, Repo.STATUS_SKIPPED); startNext() } },
+                    modifier = Modifier.weight(1f),
+                    enabled = place.id !in recorded,
+                )
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
+                TextAction("다시 열기", onClick = { openRoute(place) })
+                TextAction("그만하기", onClick = { runningId.value = null }, color = Ink.Sub)
             }
         }
     }
 
-    /** 돌아온 뒤: "3초 뒤 다음: ○○ [멈춤]" 또는 멈춘 뒤 고치기. */
     @Composable
-    private fun AutoNextCard(
-        auto: AutoNext,
-        places: List<Place>,
-        byId: Map<Long, CheckRecord>,
-        remaining: Int,
-        streak: Int,
+    private fun TodayRow(
+        place: Place,
+        status: String?,
+        isNext: Boolean,
+        inProgress: Boolean,
+        onOpen: () -> Unit,
+        onUndo: () -> Unit,
     ) {
-        val scope = rememberCoroutineScope()
-        val doneName = places.firstOrNull { it.id == auto.doneId }?.name ?: "방금 연 곳"
-        val status = byId[auto.doneId]?.status
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4E0))) {
-            Column(Modifier.padding(16.dp).fillMaxWidth()) {
-                Text(
-                    "$doneName: " + when (status) {
-                        Repo.STATUS_DONE -> "완료로 기록했어요"
-                        Repo.STATUS_SKIPPED -> "건너뜀으로 고쳤어요"
-                        else -> "남음으로 되돌렸어요"
-                    },
-                    fontWeight = FontWeight.SemiBold,
-                )
-                if (!auto.paused && auto.next != null) {
-                    Text("${auto.secs}초 뒤 다음: ${auto.next.name}", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.padding(4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { pauseCountdown() }) { Text("멈춤") }
-                        OutlinedButton(onClick = { scope.launch { startNext() } }) { Text("지금 열기") }
-                    }
-                } else {
-                    if (remaining == 0) {
-                        Text("오늘 출석 끝 · 연속 ${streak}일", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    } else {
-                        Text("멈췄어요. 남은 곳 ${remaining}곳", color = Color.Gray)
-                    }
-                    Spacer(Modifier.padding(4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (remaining > 0) {
-                            Button(onClick = { scope.launch { startNext() } }) { Text("계속") }
-                        }
-                        if (status == Repo.STATUS_DONE) {
-                            OutlinedButton(onClick = { scope.launch { repo.markSkippedInstead(auto.doneId) } }) {
-                                Text("건너뜀으로")
-                            }
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (status != null) {
-                            TextButton(onClick = { scope.launch { repo.unmark(auto.doneId) } }) { Text("되돌리기") }
-                        }
-                        TextButton(onClick = { autoNext.value = null; runningId.value = null }) { Text("닫기") }
-                    }
+        val name = shownName(place)
+        val mark = when (status) {
+            Repo.STATUS_DONE -> Mark.DONE
+            Repo.STATUS_SKIPPED -> Mark.SKIPPED
+            else -> if (isNext) Mark.NEXT else Mark.WAITING
+        }
+        val state = when (mark) {
+            Mark.DONE -> "완료"
+            Mark.SKIPPED -> "건너뜀"
+            Mark.NEXT -> if (inProgress) "진행 중" else "다음 장소"
+            Mark.WAITING -> "남음"
+        }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = Dim.Row).padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                Modifier.weight(1f).semantics(mergeDescendants = true) { stateDescription = state },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StatusMark(mark)
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text(
+                        name,
+                        fontSize = 17.sp,
+                        fontWeight = when (mark) {
+                            Mark.NEXT -> FontWeight.Bold
+                            Mark.WAITING -> FontWeight.Medium
+                            else -> FontWeight.Normal
+                        },
+                        color = if (status == null) Ink.Navy else Ink.Sub,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (mark == Mark.SKIPPED) SubText("건너뜀")
+                    if (inProgress) SubText("진행 중", color = Ink.Blue)
                 }
             }
+            if (status == null) {
+                TextAction("열기", onClick = onOpen, description = "$name 열기")
+            } else {
+                TextAction("되돌리기", onClick = onUndo, color = Ink.Sub, description = "$name 되돌리기")
+            }
         }
+        Line()
     }
+
+    // ───────────────────────── 장소 ─────────────────────────
 
     @Composable
     private fun PlacesTab(places: List<Place>, onEdit: (Draft) -> Unit, onAdd: () -> Unit) {
         val scope = rememberCoroutineScope()
         var deleting by remember { mutableStateOf<Place?>(null) }
-        LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = Dim.Screen, end = Dim.Screen, top = 8.dp, bottom = 24.dp),
+        ) {
             item {
-                Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("＋ 출석 화면 추가") }
-                Text(
-                    "출석체크 화면에서 [공유] → [출석 루트]를 누르면 바로 등록돼요. " +
-                        "출석 화면이 바뀌면 같은 방법으로 다시 공유하세요.",
-                    color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
-                )
+                Column {
+                    PrimaryButton("출석 화면 추가", onClick = onAdd, modifier = Modifier.fillMaxWidth(), leading = LineIcons.Plus)
+                    SubText(
+                        "출석 화면에서 공유 → 출석 루트를 누르세요. 화면이 바뀌면 다시 공유하세요.",
+                        Modifier.padding(top = 12.dp),
+                    )
+                }
             }
-            items(places, key = { it.id }) { place ->
-                Card(onClick = { onEdit(Draft.of(place)) }) {
-                    Column(Modifier.padding(12.dp).fillMaxWidth()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(place.name, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    if (place.url.isBlank()) "앱 첫 화면 · " + appLabel(place.targetPackage)
-                                    else "출석 화면 바로 · " + (Rules.hostOf(place.url) ?: place.url),
-                                    color = Color.Gray, fontSize = 12.sp, maxLines = 1,
-                                )
-                            }
-                            Switch(checked = place.enabled, onCheckedChange = { on ->
-                                scope.launch { repo.setEnabled(place, on) }
-                            })
-                        }
-                        Row {
-                            TextButton(onClick = { scope.launch { repo.move(place.id, -1) } }) { Text("▲") }
-                            TextButton(onClick = { scope.launch { repo.move(place.id, 1) } }) { Text("▼") }
-                            Spacer(Modifier.weight(1f))
-                            TextButton(onClick = { openPlace(place) }) { Text("시험 열기") }
-                            TextButton(onClick = { onEdit(Draft.of(place)) }) { Text("수정") }
-                            TextButton(onClick = { deleting = place }) { Text("삭제", color = Color(0xFFD32F2F)) }
-                        }
+            if (places.isNotEmpty()) {
+                item {
+                    Column {
+                        SectionTitle("등록한 장소", Modifier.padding(top = 24.dp, bottom = 8.dp))
+                        Line()
                     }
                 }
             }
+            items(places, key = { it.id }) { place ->
+                PlaceRow(
+                    place,
+                    onEdit = { onEdit(Draft.of(place)) },
+                    onToggle = { on -> scope.launch { repo.setEnabled(place, on) } },
+                    onUp = { scope.launch { repo.move(place.id, -1) } },
+                    onDown = { scope.launch { repo.move(place.id, 1) } },
+                    onDelete = { deleting = place },
+                )
+            }
         }
         deleting?.let { p ->
-            AlertDialog(
-                onDismissRequest = { deleting = null },
-                title = { Text("삭제할까요?") },
-                text = { Text("'${p.name}'과 이 장소의 출석 기록을 지웁니다.") },
-                confirmButton = {
-                    TextButton(onClick = { scope.launch { repo.remove(p.id) }; deleting = null }) { Text("삭제") }
+            AppDialog(
+                title = "삭제할까요?",
+                onDismiss = { deleting = null },
+                actions = {
+                    DialogActions {
+                        TextAction("취소", onClick = { deleting = null }, color = Ink.Sub)
+                        PrimaryButton(
+                            "삭제",
+                            onClick = { scope.launch { repo.remove(p.id) }; deleting = null },
+                            color = Ink.Red,
+                        )
+                    }
                 },
-                dismissButton = { TextButton(onClick = { deleting = null }) { Text("취소") } },
-            )
+            ) {
+                Text("‘${shownName(p)}’ 장소와 출석 기록을 지웁니다.")
+            }
         }
     }
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    private fun PlaceRow(
+        place: Place,
+        onEdit: () -> Unit,
+        onToggle: (Boolean) -> Unit,
+        onUp: () -> Unit,
+        onDown: () -> Unit,
+        onDelete: () -> Unit,
+    ) {
+        val name = shownName(place)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClickLabel = "수정", onClick = onEdit)
+                .padding(top = 14.dp, bottom = 4.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        name, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                        color = if (place.enabled) Ink.Navy else Ink.Sub,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    SubText(
+                        (if (place.url.isBlank()) "앱 첫 화면" else "출석 화면 바로") +
+                            if (place.enabled) "" else " · 꺼 둠",
+                    )
+                }
+                AppSwitch(place.enabled, onToggle, "$name 켜기")
+            }
+            // 위로·아래로 | 시험 열기·수정·삭제 두 묶음. 좁거나 글씨가 크면 묶음 단위로 줄을 바꾼다.
+            FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconAction(LineIcons.ArrowUp, "$name 위로", onUp)
+                    VBar()
+                    IconAction(LineIcons.ArrowDown, "$name 아래로", onDown)
+                    VBar()
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextAction("시험 열기", onClick = { openPlace(place) }, description = "$name 시험 열기", horizontalPadding = 10.dp)
+                    VBar()
+                    TextAction("수정", onClick = onEdit, description = "$name 수정", horizontalPadding = 10.dp)
+                    VBar()
+                    TextAction("삭제", onClick = onDelete, color = Ink.Red, description = "$name 삭제", horizontalPadding = 10.dp)
+                }
+            }
+        }
+        Line()
+    }
+
+    private enum class Field { NAME, URL }
 
     @Composable
     private fun PlaceDialog(draft: Draft, onDismiss: () -> Unit) {
@@ -636,41 +802,57 @@ class MainActivity : ComponentActivity() {
         var pkg by remember { mutableStateOf(draft.targetPackage) }
         var picking by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf<String?>(null) }
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text(if (draft.id == null) "출석할 곳 추가" else "출석할 곳 수정") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text("이름") }, singleLine = true)
-                    OutlinedTextField(
-                        url, { url = it }, singleLine = true,
-                        label = { Text(if (pkg == null) "출석 화면 주소" else "출석 화면 주소(비우면 앱 첫 화면)") },
-                    )
-                    OutlinedTextField(memo, { memo = it }, label = { Text("메모(선택)") }, singleLine = true)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("열 앱", fontWeight = FontWeight.SemiBold)
-                            Text(pkg?.let { appLabel(it) } ?: "자동(주소에 맞는 앱 → 브라우저)", color = Color.Gray, fontSize = 13.sp)
+        var errorAt by remember { mutableStateOf<Field?>(null) }
+        AppDialog(
+            title = if (draft.id == null) "출석할 곳 추가" else "출석할 곳 수정",
+            onDismiss = onDismiss,
+            actions = {
+                DialogActions {
+                    TextAction("취소", onClick = onDismiss, color = Ink.Sub)
+                    PrimaryButton("저장", onClick = {
+                        scope.launch {
+                            when (repo.savePlace(draft.id, name, url, memo, pkg)) {
+                                Repo.SaveResult.Ok -> onDismiss()
+                                Repo.SaveResult.BadUrl -> { error = "주소 형식을 확인하세요."; errorAt = Field.URL }
+                                Repo.SaveResult.Duplicate -> { error = "이미 등록한 주소예요."; errorAt = Field.URL }
+                                Repo.SaveResult.EmptyName -> { error = "이름을 입력하세요."; errorAt = Field.NAME }
+                            }
                         }
-                        TextButton(onClick = { picking = true }) { Text("바꾸기") }
-                    }
-                    error?.let { Text(it, color = Color(0xFFD32F2F)) }
+                    })
                 }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        when (repo.savePlace(draft.id, name, url, memo, pkg)) {
-                            Repo.SaveResult.Ok -> onDismiss()
-                            Repo.SaveResult.BadUrl -> error = "주소 형식을 확인하세요. 예: https://example.com"
-                            Repo.SaveResult.Duplicate -> error = "이미 등록한 주소예요."
-                            Repo.SaveResult.EmptyName -> error = "이름을 입력하세요."
-                        }
-                    }
-                }) { Text("저장") }
-            },
-            dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
-        )
+        ) {
+            OutlinedTextField(
+                name, { name = it },
+                label = { Text("이름") }, singleLine = true,
+                isError = errorAt == Field.NAME,
+                supportingText = if (errorAt == Field.NAME) ({ Text(error.orEmpty()) }) else null,
+                shape = FieldShape, colors = fieldColors(), modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                url, { url = it },
+                label = { Text("출석 화면 주소") }, singleLine = true,
+                isError = errorAt == Field.URL,
+                supportingText = when {
+                    errorAt == Field.URL -> ({ Text(error.orEmpty()) })
+                    pkg != null -> ({ Text("비우면 앱 첫 화면을 열어요.") })
+                    else -> null
+                },
+                shape = FieldShape, colors = fieldColors(), modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                memo, { memo = it },
+                label = { Text("메모(선택)") }, singleLine = true,
+                shape = FieldShape, colors = fieldColors(), modifier = Modifier.fillMaxWidth(),
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("열 앱", fontWeight = FontWeight.SemiBold)
+                    SubText(pkg?.let { appLabel(it) } ?: "자동(주소에 맞는 앱 → 브라우저)")
+                }
+                TextAction("바꾸기", onClick = { picking = true }, description = "열 앱 바꾸기")
+            }
+        }
         if (picking) {
             AppPicker(
                 onPick = { picked ->
@@ -700,31 +882,56 @@ class MainActivity : ComponentActivity() {
         val suggestions = Catalog.known.filter { k ->
             isInstalled(k.pkg) && places.none { it.url == k.url || it.targetPackage == k.pkg }
         }
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("출석 화면 등록") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("1. 출석할 앱이나 사이트를 열어 출석체크 화면까지 들어가세요")
-                    Text("2. 그 화면에서 [공유] → [출석 루트]를 누르세요")
-                    Text("3. 끝! 다음부터 그 화면이 바로 열려요")
-                    Button(onClick = onPickApp, modifier = Modifier.fillMaxWidth()) { Text("앱 고르기") }
-                    OutlinedButton(onClick = onBrowser, modifier = Modifier.fillMaxWidth()) { Text("브라우저 열기") }
-                    suggestions.forEach { k ->
-                        OutlinedButton(
-                            onClick = {
-                                scope.launch { repo.addPlace(k.name, k.url, k.pkg, k.memo) }
-                                onDismiss()
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("추천: ${k.name}") }
-                    }
-                    TextButton(onClick = onNoShare) { Text("공유 버튼이 없나요? → 앱 첫 화면으로 등록") }
-                    TextButton(onClick = onManual) { Text("주소 직접 입력") }
+        AppDialog(
+            title = "출석 화면 등록",
+            onDismiss = onDismiss,
+            actions = { DialogActions { TextAction("닫기", onClick = onDismiss, color = Ink.Navy) } },
+        ) {
+            listOf(
+                "출석할 앱이나 사이트를 여세요.",
+                "출석 화면에서 공유를 누르세요.",
+                "출석 루트를 선택하세요.",
+            ).forEachIndexed { i, s ->
+                Row {
+                    Text("${i + 1}.", modifier = Modifier.width(24.dp))
+                    Text(s)
                 }
-            },
-            confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
-        )
+            }
+            Spacer(Modifier.height(4.dp))
+            PrimaryButton("앱 고르기", onClick = onPickApp, modifier = Modifier.fillMaxWidth())
+            SecondaryButton("브라우저 열기", onClick = onBrowser, modifier = Modifier.fillMaxWidth())
+            suggestions.forEach { k ->
+                SecondaryButton(
+                    "추천 · ${k.name}",
+                    onClick = {
+                        scope.launch { repo.addPlace(k.name, k.url, k.pkg, k.memo) }
+                        onDismiss()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Line()
+            GuideLink("앱 첫 화면으로 등록", "공유 버튼이 없을 때", onNoShare)
+            Line()
+            GuideLink("주소 직접 입력", null, onManual)
+            Line()
+        }
+    }
+
+    @Composable
+    private fun GuideLink(title: String, sub: String?, onClick: () -> Unit) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = Dim.Touch)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(vertical = 6.dp, horizontal = 4.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(title, color = Ink.Blue, fontWeight = FontWeight.SemiBold)
+            if (sub != null) SubText(sub)
+        }
     }
 
     /** 앱 아이콘 격자. 한 번 누르면 고른다. */
@@ -737,40 +944,41 @@ class MainActivity : ComponentActivity() {
                 .distinctBy { it.activityInfo.packageName }
                 .sortedBy { it.loadLabel(pm).toString() }
         }
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text(if (mode == GridMode.OPEN) "어느 앱에서 출석하세요?" else "첫 화면을 열 앱") },
-            text = {
-                Column {
-                    Text(
-                        if (mode == GridMode.OPEN) "앱이 열리면 출석체크 화면까지 들어가서 [공유] → [출석 루트]를 누르세요."
-                        else "누르면 바로 등록돼요. 매일 그 앱의 첫 화면이 열려요.",
-                        color = Color.Gray, fontSize = 13.sp,
-                    )
-                    Spacer(Modifier.padding(4.dp))
-                    LazyVerticalGrid(GridCells.Fixed(4), modifier = Modifier.heightIn(max = 420.dp)) {
-                        items(apps.size) { i ->
-                            val info = apps[i]
-                            val label = remember(info) { info.loadLabel(packageManager).toString() }
-                            val icon = remember(info) {
-                                info.loadIcon(packageManager).toBitmap(96, 96).asImageBitmap()
-                            }
-                            Column(
-                                Modifier.clickable { onPick(info.activityInfo.packageName, label) }.padding(4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Image(icon, contentDescription = label, modifier = Modifier.size(44.dp))
-                                Text(
-                                    label, fontSize = 11.sp, maxLines = 2, textAlign = TextAlign.Center,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+        AppDialog(
+            title = if (mode == GridMode.OPEN) "어느 앱에서 출석하세요?" else "첫 화면을 열 앱",
+            onDismiss = onDismiss,
+            scroll = false,
+            actions = { DialogActions { TextAction("닫기", onClick = onDismiss, color = Ink.Navy) } },
+        ) {
+            SubText(
+                if (mode == GridMode.OPEN) "앱이 열리면 출석 화면까지 들어가서 공유 → 출석 루트를 누르세요."
+                else "누르면 바로 등록돼요. 매일 그 앱의 첫 화면이 열려요.",
+            )
+            LazyVerticalGrid(GridCells.Fixed(4), modifier = Modifier.heightIn(max = 420.dp)) {
+                items(apps.size) { i ->
+                    val info = apps[i]
+                    val label = remember(info) { info.loadLabel(packageManager).toString() }
+                    val icon = remember(info) {
+                        info.loadIcon(packageManager).toBitmap(96, 96).asImageBitmap()
+                    }
+                    Column(
+                        Modifier
+                            .clip(RoundedCornerShape(Dim.Radius))
+                            .clickable { onPick(info.activityInfo.packageName, label) }
+                            .heightIn(min = Dim.Touch)
+                            .padding(vertical = 8.dp, horizontal = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Image(icon, contentDescription = null, modifier = Modifier.size(44.dp))
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            label, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, textAlign = TextAlign.Center,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
-        )
+            }
+        }
     }
 
     /** 공유로 등록한 뒤: 등록했어요 / 이미 있어요 / 바꿀까요? */
@@ -778,40 +986,55 @@ class MainActivity : ComponentActivity() {
     private fun ShareOutcomeDialog(o: Repo.ShareResult, onRename: (Place) -> Unit) {
         val close = { shareOutcome.value = null }
         when (o) {
-            is Repo.ShareResult.Added -> AlertDialog(
-                onDismissRequest = close,
-                title = { Text("등록했어요") },
-                text = { Text("${o.place.name}\n다음부터 이 출석 화면이 바로 열려요.") },
-                confirmButton = { TextButton(onClick = close) { Text("확인") } },
-                dismissButton = { TextButton(onClick = { close(); onRename(o.place) }) { Text("이름 바꾸기") } },
-            )
-            is Repo.ShareResult.Exists -> AlertDialog(
-                onDismissRequest = close,
-                title = { Text("이미 등록돼 있어요") },
-                text = { Text("${o.place.name}의 출석 화면과 같아요.") },
-                confirmButton = { TextButton(onClick = close) { Text("확인") } },
-            )
-            is Repo.ShareResult.SameSite -> AlertDialog(
-                onDismissRequest = close,
-                title = { Text("출석 화면을 바꿀까요?") },
-                text = { Text("'${o.old.name}'에 등록된 화면을 방금 공유한 화면으로 바꿔요.") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        lifecycleScope.launch { repo.replaceUrl(o.old, o.url, o.pkg) }
-                        Toast.makeText(this, "바꿨어요", Toast.LENGTH_SHORT).show()
-                        close()
-                    }) { Text("바꾸기") }
-                },
-                dismissButton = {
-                    Row {
-                        TextButton(onClick = {
-                            lifecycleScope.launch { repo.addPlace(o.name, o.url, o.pkg) }
-                            close()
-                        }) { Text("따로 추가") }
-                        TextButton(onClick = close) { Text("취소") }
+            is Repo.ShareResult.Added -> AppDialog(
+                title = "등록했어요",
+                titleIcon = LineIcons.CheckCircle,
+                onDismiss = close,
+                actions = {
+                    DialogActions {
+                        TextAction("이름 바꾸기", onClick = { close(); onRename(o.place) })
+                        PrimaryButton("확인", onClick = close)
                     }
                 },
-            )
+            ) {
+                Text(shownName(o.place), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("다음부터 이 출석 화면이 바로 열려요.")
+            }
+            is Repo.ShareResult.Exists -> AppDialog(
+                title = "이미 등록돼 있어요",
+                onDismiss = close,
+                actions = { DialogActions { PrimaryButton("확인", onClick = close) } },
+            ) {
+                Text("${shownName(o.place)}의 출석 화면과 같아요.")
+            }
+            is Repo.ShareResult.SameSite -> AppDialog(
+                title = "출석 화면을 바꿀까요?",
+                onDismiss = close,
+                actions = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PrimaryButton(
+                            "바꾸기",
+                            onClick = {
+                                lifecycleScope.launch { repo.replaceUrl(o.old, o.url, o.pkg) }
+                                Toast.makeText(this@MainActivity, "바꿨어요", Toast.LENGTH_SHORT).show()
+                                close()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        SecondaryButton(
+                            "따로 추가",
+                            onClick = {
+                                lifecycleScope.launch { repo.addPlace(o.name, o.url, o.pkg) }
+                                close()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        TextAction("취소", onClick = close, modifier = Modifier.fillMaxWidth(), color = Ink.Navy)
+                    }
+                },
+            ) {
+                Text("${shownName(o.old)}에 등록된 화면을 방금 공유한 화면으로 바꿔요.")
+            }
         }
     }
 
@@ -826,25 +1049,34 @@ class MainActivity : ComponentActivity() {
                 .distinctBy { it.first }
                 .sortedBy { it.second }
         }
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("열 앱 고르기") },
-            text = {
-                LazyColumn(Modifier.fillMaxWidth()) {
-                    item {
-                        TextButton(onClick = { onPick(null) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("자동(주소에 맞는 앱 → 브라우저)", modifier = Modifier.fillMaxWidth())
-                        }
-                    }
-                    items(apps, key = { it.first }) { (pkgName, label) ->
-                        TextButton(onClick = { onPick(pkgName) }, modifier = Modifier.fillMaxWidth()) {
-                            Text(label, modifier = Modifier.fillMaxWidth())
-                        }
-                    }
+        AppDialog(
+            title = "열 앱 고르기",
+            onDismiss = onDismiss,
+            scroll = false,
+            actions = { DialogActions { TextAction("닫기", onClick = onDismiss, color = Ink.Navy) } },
+        ) {
+            LazyColumn(Modifier.fillMaxWidth()) {
+                item { PickerRow("자동(주소에 맞는 앱 → 브라우저)", strong = true) { onPick(null) } }
+                items(apps, key = { it.first }) { (pkgName, label) ->
+                    PickerRow(label) { onPick(pkgName) }
                 }
-            },
-            confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
+            }
+        }
+    }
+
+    @Composable
+    private fun PickerRow(label: String, strong: Boolean = false, onClick: () -> Unit) {
+        Text(
+            label,
+            fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (strong) Ink.Blue else Ink.Navy,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = Dim.Touch)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 4.dp, vertical = 12.dp),
         )
+        Line()
     }
 
     private fun appLabel(pkg: String?): String {
@@ -853,6 +1085,22 @@ class MainActivity : ComponentActivity() {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
         }.getOrDefault("설치되지 않은 앱")
     }
+
+    /**
+     * 화면에 보일 이름. 공유 제목이 없어 이름 자체가 주소(도메인)로 저장된 경우
+     * 앱 이름이나 '출석 화면'으로 대신 보인다. 저장된 이름은 바꾸지 않는다.
+     */
+    private fun shownName(p: Place): String {
+        val n = p.name.trim()
+        if (!HOST_LIKE.matches(n)) return n
+        return p.targetPackage?.let { pkg ->
+            runCatching {
+                packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+            }.getOrNull()
+        } ?: "출석 화면"
+    }
+
+    // ───────────────────────── 설정 ─────────────────────────
 
     @Composable
     private fun SettingsTab() {
@@ -869,83 +1117,94 @@ class MainActivity : ComponentActivity() {
             TimePickerDialog(this, { _, h, m -> onPick(LocalTime.of(h, m)) }, initial.hour, initial.minute, true).show()
         }
 
-        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = Dim.Screen, end = Dim.Screen, top = 8.dp, bottom = 24.dp),
+        ) {
             if (!canNotify && Build.VERSION.SDK_INT >= 33) {
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE))) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("알림 권한이 꺼져 있어 출석 알림을 보낼 수 없어요.")
-                        Button(onClick = { permission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }) {
-                            Text("알림 허용")
-                        }
-                    }
+                Notice(
+                    "알림 권한이 꺼져 있어 출석 알림을 보낼 수 없어요.",
+                    modifier = Modifier.padding(bottom = 16.dp),
+                    accent = Ink.Red,
+                ) {
+                    PrimaryButton("알림 허용", onClick = { permission.launch(android.Manifest.permission.POST_NOTIFICATIONS) })
                 }
             }
             // notify·hourly가 바뀌면 다시 그려지면서 다음 알림도 다시 계산된다.
             val next = remember(notify, hourly) { Alarms.nextAlarm(this@MainActivity) }
+            Text("다음 알림", color = Ink.Sub, modifier = Modifier.padding(top = 4.dp))
             Text(
-                "다음 알림: " + (if (next.toLocalDate() == LocalDate.now()) "오늘 " else "내일 ") +
+                (if (next.toLocalDate() == LocalDate.now()) "오늘 " else "내일 ") +
                     "%02d:%02d".format(next.hour, next.minute),
-                color = Color(0xFF3D5AFE), fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.ExtraBold, color = Ink.Navy,
+                style = TextStyle(fontSize = 40.sp, lineHeight = 48.sp, fontFeatureSettings = "tnum"),
             )
-            SettingRow("매일 알림", notify.toString()) {
-                pick(notify) { notify = it; s.notifyTime = it; Alarms.scheduleAll(this@MainActivity) }
+            Spacer(Modifier.height(16.dp))
+            Line()
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("매일 알림", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(notify.toString(), color = Ink.Sub, style = TextStyle(fontSize = 16.sp, fontFeatureSettings = "tnum"))
+                TextAction("변경", onClick = {
+                    pick(notify) { notify = it; s.notifyTime = it; Alarms.scheduleAll(this@MainActivity) }
+                }, description = "매일 알림 시각 변경")
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("남았으면 1시간마다 다시 알림", fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (hourly) "자정 전까지 (예: ${notify.hour}시 → ${(notify.hour + 1) % 24}시 → …)" else "끔",
-                        color = Color.Gray, fontSize = 13.sp,
+            Line()
+            SwitchRow(
+                "남았으면 1시간마다 다시 알림",
+                if (hourly) "자정 전까지 (예: ${notify.hour}시 → ${(notify.hour + 1) % 24}시 → …)" else "끔",
+                hourly,
+            ) { on ->
+                hourly = on
+                s.hourlyRepeat = on
+                Alarms.scheduleAll(this@MainActivity)
+            }
+            Line()
+            SwitchRow(
+                "정확한 시각에 알림",
+                if (exact && !Alarms.canExact(this@MainActivity)) "권한이 없어 10분 안에 울려요"
+                else if (exact) "정한 분에 울려요" else "정한 시각부터 10분 안에 울려요",
+                exact,
+            ) { on ->
+                exact = on; s.exactWanted = on
+                if (on && !Alarms.canExact(this@MainActivity) && Build.VERSION.SDK_INT >= 31) {
+                    startActivity(
+                        Intent(SysSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")),
                     )
                 }
-                Switch(checked = hourly, onCheckedChange = { on ->
-                    hourly = on
-                    s.hourlyRepeat = on
-                    Alarms.scheduleAll(this@MainActivity)
-                })
+                Alarms.scheduleAll(this@MainActivity)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("정확한 시각에 알림", fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (exact && !Alarms.canExact(this@MainActivity)) "권한이 없어 10분 안에 울려요"
-                        else if (exact) "정한 분에 울려요" else "정한 시각부터 10분 안에 울려요",
-                        color = Color.Gray, fontSize = 13.sp,
-                    )
-                }
-                Switch(checked = exact, onCheckedChange = { on ->
-                    exact = on; s.exactWanted = on
-                    if (on && !Alarms.canExact(this@MainActivity) && Build.VERSION.SDK_INT >= 31) {
-                        startActivity(
-                            Intent(SysSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")),
-                        )
-                    }
-                    Alarms.scheduleAll(this@MainActivity)
-                })
-            }
-            OutlinedButton(onClick = {
+            Line()
+            Spacer(Modifier.height(24.dp))
+            SecondaryButton("알림 미리 보기", onClick = {
                 lifecycleScope.launch {
                     val n = repo.pendingToday().size
                     if (n == 0) Toast.makeText(this@MainActivity, "남은 출석이 없어 알림을 보내지 않아요.", Toast.LENGTH_SHORT).show()
                     else Alarms.postReminder(this@MainActivity, n, again = false)
                 }
-            }) { Text("알림 미리 보기") }
-            Text(
+            }, modifier = Modifier.fillMaxWidth())
+            SubText(
                 "출석 루트는 출석 화면을 열어 주기만 합니다. 출석 버튼은 직접 누르세요. 비밀번호를 묻거나 저장하지 않고, 모든 기록은 이 휴대폰에만 있습니다.",
-                color = Color.Gray, fontSize = 13.sp,
+                Modifier.padding(top = 16.dp),
             )
         }
     }
 
     @Composable
-    private fun SettingRow(title: String, value: String, onClick: () -> Unit) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    private fun SwitchRow(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.SemiBold)
-                Text(value, color = Color.Gray)
+                SubText(sub)
             }
-            TextButton(onClick = onClick) { Text("변경") }
-            Spacer(Modifier.width(4.dp))
+            AppSwitch(checked, onChange, title)
         }
     }
 
@@ -963,5 +1222,15 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_START = "app.attendroute.START"
+
+        /** 하단 탭: 오늘·장소·설정. */
+        private val TABS = listOf(
+            "오늘" to LineIcons.Today,
+            "장소" to LineIcons.Places,
+            "설정" to LineIcons.Settings,
+        )
+
+        /** 'example.com', 'https://m.example.co.kr/x'처럼 이름이 주소 모양인지. */
+        private val HOST_LIKE = Regex("^(https?://)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+(/\\S*)?$")
     }
 }

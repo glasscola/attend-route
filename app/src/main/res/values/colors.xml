@@ -1,0 +1,5 @@
+<resources>
+    <!-- A안 공통 색. themes.xml의 창 배경·상태 표시줄·탐색 막대에 쓴다. 화면 색은 ui/Theme.kt와 같다. -->
+    <color name="attend_white">#FFFFFFFF</color>
+    <color name="attend_blue">#FF2454B8</color>
+</resources>
