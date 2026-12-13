@@ -27,7 +27,26 @@ object Catalog {
         "https://apps.samsung.com/appquery/GMPLaunch?action=each_event&url=" +
             "https%3A%2F%2Fgmp.samsungapps.com%2Fresources%2F20261127082933%2FActivated%2Fhtml%2FMain%2Findex.html%3Ft%3Dprm"
 
-    /** 하나씩 확인한 곳만 넣는다(2026-12-13 기준 갤럭시 스토어뿐). */
+    const val ONE_STORE_PACKAGE = "com.skt.skaf.A000Z00040"
+
+    /**
+     * 원스토어 '날마다 포인트'(혜택 → 무료 포인트 → 날마다 포인트) 출석 화면을 바로 여는 주소.
+     * 원스토어 8.41.0의 주소 처리 코드에서 찾았다: gamification/list의 provider 값이 출석 제공자(humanworks)다.
+     * 앱을 끈 상태에서 열어 출석 화면이 바로 뜨는 것을 노트9에서 확인했다(2026-12-13). 앱이 바뀌면 다시 확인한다.
+     */
+    const val ONE_STORE_ATTEND = "onestore://common/gamification/list?provider=humanworks"
+
+    const val ALIEXPRESS_PACKAGE = "com.alibaba.aliexpresshd"
+
+    /**
+     * 알리익스프레스 계정 → Coins 화면 주소. 알리 앱이 이 주소를 받아 앱 안의 코인 화면으로 바로 연다(노트9 확인, 2026-12-13).
+     * 로그인한 상태의 화면 내용은 아직 확인하지 못했다.
+     */
+    const val ALIEXPRESS_COINS =
+        "https://m.aliexpress.com/p/coin-index/index.html?_immersiveMode=true&from=myaenew" +
+            "&adc_translate=true&adc_manifest=coinindex&disableNav=YES&wh_ttid=adc"
+
+    /** 하나씩 확인한 곳만 넣는다(2026-12-13 기준 갤럭시 스토어·원스토어·알리익스프레스). */
     val known = listOf(
         KnownPlace(
             key = "galaxy_store",
@@ -36,6 +55,20 @@ object Catalog {
             memo = "출석 화면이 열리면 출석 버튼을 누르세요",
             pkg = GALAXY_STORE_PACKAGE,
             oldUrls = listOf(GALAXY_STORE_EVENTS),
+        ),
+        KnownPlace(
+            key = "one_store",
+            name = "원스토어 날마다 포인트",
+            url = ONE_STORE_ATTEND,
+            memo = "홍보 창이 뜨면 닫고 출석 버튼을 누르세요",
+            pkg = ONE_STORE_PACKAGE,
+        ),
+        KnownPlace(
+            key = "aliexpress",
+            name = "알리익스프레스 코인",
+            url = ALIEXPRESS_COINS,
+            memo = "코인 화면이 열리면 출석 버튼을 누르세요",
+            pkg = ALIEXPRESS_PACKAGE,
         ),
     )
 

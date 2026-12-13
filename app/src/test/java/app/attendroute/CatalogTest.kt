@@ -42,6 +42,23 @@ class CatalogTest {
         assertEquals(Catalog.GALAXY_STORE_ATTEND, Rules.normalizeUrl(Catalog.GALAXY_STORE_ATTEND))
     }
 
+    @Test fun knownPlacesAreSavableAndUnique() {
+        // 확인된 출석 주소는 수정 창에서 그대로 다시 저장할 수 있어야 한다.
+        for (k in Catalog.known) {
+            assertTrue(k.key, Rules.normalizeUrl(k.url) == k.url || Rules.isAppLink(k.url))
+        }
+        assertEquals(Catalog.known.size, Catalog.known.map { it.key }.toSet().size)
+        assertEquals(Catalog.known.size, Catalog.known.map { it.pkg }.toSet().size)
+    }
+
+    @Test fun appLinkOnlyForCustomSchemes() {
+        assertTrue(Rules.isAppLink(Catalog.ONE_STORE_ATTEND))
+        assertFalse(Rules.isAppLink("https://example.com"))
+        assertFalse(Rules.isAppLink("example.com"))
+        assertFalse(Rules.isAppLink("onestore://common/a b"))
+        assertEquals(null, Rules.normalizeUrl(Catalog.ONE_STORE_ATTEND))
+    }
+
     @Test fun sameSiteBySiteOrApp() {
         // 같은 사이트(www. 무시)면 "바꿀까요?"
         assertTrue(Rules.sameSite("https://www.a.com/old", null, "https://a.com/new?w=2", null))

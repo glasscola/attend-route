@@ -19,6 +19,8 @@
         </intent>
         <!-- 첫 실행 때 설치 여부를 확인해 자동 등록하는 출석 앱(logic/Catalog.kt). -->
         <package android:name="com.sec.android.app.samsungapps" />
+        <package android:name="com.skt.skaf.A000Z00040" />
+        <package android:name="com.alibaba.aliexpresshd" />
     </queries>
 
     <application

@@ -92,4 +92,17 @@ object Rules {
         if (!host.contains('.')) return null
         return withScheme
     }
+
+    private val appLink = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://\\S+$")
+
+    /**
+     * 앱 전용 주소(예: onestore://...)인지. 열 앱을 정한 곳에서만 저장을 허용한다.
+     * http·https는 [normalizeUrl]로 검사하므로 여기서는 제외한다.
+     */
+    fun isAppLink(input: String): Boolean {
+        val s = input.trim()
+        if (!appLink.matches(s)) return false
+        val scheme = s.substringBefore("://").lowercase()
+        return scheme != "http" && scheme != "https"
+    }
 }

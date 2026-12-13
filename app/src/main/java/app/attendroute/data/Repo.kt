@@ -31,7 +31,10 @@ class Repo(context: Context) {
         val url = if (urlInput.isBlank() && targetPackage != null) {
             ""
         } else {
-            Rules.normalizeUrl(urlInput) ?: return SaveResult.BadUrl
+            Rules.normalizeUrl(urlInput)
+                // 앱 전용 주소(확인된 출석 바로가기 등)는 열 앱이 정해져 있을 때만 그대로 저장한다.
+                ?: urlInput.trim().takeIf { targetPackage != null && Rules.isAppLink(it) }
+                ?: return SaveResult.BadUrl
         }
         if (url.isNotEmpty() && dao.countUrl(url, id ?: -1) > 0) return SaveResult.Duplicate
         if (id == null) {
