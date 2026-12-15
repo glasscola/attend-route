@@ -55,32 +55,37 @@ class Repo(context: Context) {
         /** 새로 등록했다. */
         data class Added(val place: Place) : ShareResult
         /** 같은 곳이 이미 있다: 출석 화면을 바꿀지 묻는다. */
-        data class SameSite(val old: Place, val url: String, val pkg: String?, val name: String) : ShareResult
+        data class SameSite(
+            val old: Place, val url: String, val pkg: String?, val name: String, val browser: String? = null,
+        ) : ShareResult
         /** 똑같은 주소가 이미 있다. */
         data class Exists(val place: Place) : ShareResult
     }
 
     /** 출석 화면에서 공유로 들어온 주소를 입력 창 없이 등록한다. */
-    suspend fun registerShared(url: String, name: String, pkg: String?): ShareResult {
+    suspend fun registerShared(url: String, name: String, pkg: String?, browser: String? = null): ShareResult {
         val places = dao.places()
         places.firstOrNull { it.url == url }?.let { return ShareResult.Exists(it) }
         places.firstOrNull { Rules.sameSite(it.url, it.targetPackage, url, pkg) }
-            ?.let { return ShareResult.SameSite(it, url, pkg, name) }
-        return ShareResult.Added(addPlace(name, url, pkg))
+            ?.let { return ShareResult.SameSite(it, url, pkg, name, browser) }
+        return ShareResult.Added(addPlace(name, url, pkg, browser = browser))
     }
 
     /** "새로 추가"를 고른 경우. */
-    suspend fun addPlace(name: String, url: String, pkg: String?, memo: String = ""): Place {
+    suspend fun addPlace(name: String, url: String, pkg: String?, memo: String = "", browser: String? = null): Place {
         val id = dao.insertPlace(
-            Place(name = name, url = url, memo = memo, targetPackage = pkg, sortOrder = dao.maxOrder() + 1),
+            Place(name = name, url = url, memo = memo, targetPackage = pkg, sortOrder = dao.maxOrder() + 1,
+                browserPackage = browser),
         )
         refreshDoneDay(today())
         return dao.place(id)!!
     }
 
     /** 같은 곳의 출석 화면을 새 주소로 바꾼다(주소가 바뀌었을 때). */
-    suspend fun replaceUrl(old: Place, url: String, pkg: String?) {
-        dao.updatePlace(old.copy(url = url, targetPackage = pkg ?: old.targetPackage))
+    suspend fun replaceUrl(old: Place, url: String, pkg: String?, browser: String? = null) {
+        dao.updatePlace(
+            old.copy(url = url, targetPackage = pkg ?: old.targetPackage, browserPackage = browser ?: old.browserPackage),
+        )
     }
 
     /** 공유 버튼이 없는 앱: 앱 첫 화면을 여는 곳으로 등록한다. 이미 있으면 그곳을 돌려준다. */

@@ -60,6 +60,37 @@ object Rules {
      */
     fun handlesLaunch(restored: Boolean, fromHistory: Boolean): Boolean = !restored && !fromHistory
 
+    /**
+     * 주소 모양 이름을 목록에 보일 사이트 이름으로 바꾼다.
+     * "https://m.Example.com/check" → "example.com". 여러 웹 출석 화면이 모두 같은 이름으로 보이지 않게 한다.
+     */
+    fun siteLabel(name: String): String {
+        val t = name.trim()
+        val host = if (t.contains("://")) runCatching { java.net.URI(t).host }.getOrNull() ?: t
+        else t.substringBefore('/')
+        var h = host.lowercase()
+        for (p in listOf("www.", "m.", "mobile.")) if (h.startsWith(p) && h.count { it == '.' } >= 2) h = h.removePrefix(p)
+        return h.ifEmpty { t }
+    }
+
+    /**
+     * 브라우저 오류 화면의 제목인가. 페이지가 열리지 않은 채 공유하면 공유 제목이
+     * "Privacy error"처럼 오류 화면 제목이 되어 장소 이름으로 쓸 수 없다(2026-12-15 에뮬레이터 Chrome).
+     */
+    fun isErrorTitle(title: String?): Boolean {
+        val t = title?.trim()?.lowercase()?.replace('\u2019', '\'') ?: return false
+        if (t.isEmpty()) return false
+        return errorTitles.any { t.contains(it) }
+    }
+
+    private val errorTitles = listOf(
+        "privacy error", "this site can't be reached", "webpage not available", "page not available",
+        "no internet", "you're offline", "connection is not private", "your connection is not private",
+        "개인 정보 보호 오류", "사이트에 연결할 수 없", "웹페이지를 사용할 수 없", "웹 페이지를 사용할 수 없",
+        "인터넷에 연결되어 있지 않", "연결이 비공개로 설정되어 있지 않", "페이지를 열 수 없",
+        "페이지를 표시할 수 없", "오프라인 상태",
+    )
+
     /** 주소의 사이트 이름(www. 뺌, 소문자). 주소가 아니면 null. */
     fun hostOf(url: String): String? =
         runCatching { java.net.URI(url).host }.getOrNull()?.lowercase()?.removePrefix("www.")

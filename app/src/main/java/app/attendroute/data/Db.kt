@@ -12,9 +12,14 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
-/** 출석할 곳. [targetPackage]가 있으면 그 앱으로 주소를 연다. */
+/**
+ * 출석할 곳. [targetPackage]가 있으면 그 앱으로 주소를 연다.
+ * [browserPackage]는 공유해 준 브라우저(예: 삼성 인터넷). 그 브라우저 탭으로 열어 로그인을 유지한다.
+ */
 @Entity(tableName = "place")
 data class Place(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -24,6 +29,7 @@ data class Place(
     val targetPackage: String? = null,
     val sortOrder: Int = 0,
     val enabled: Boolean = true,
+    val browserPackage: String? = null,
 )
 
 /** 하루에 한 곳당 한 줄. 기본키가 (날짜, 장소)라 연타해도 두 번 기록되지 않는다. */
@@ -105,15 +111,23 @@ interface AttendDao {
     }
 }
 
-@Database(entities = [Place::class, CheckRecord::class, DoneDay::class], version = 1, exportSchema = true)
+@Database(entities = [Place::class, CheckRecord::class, DoneDay::class], version = 2, exportSchema = true)
 abstract class AttendDb : RoomDatabase() {
     abstract fun dao(): AttendDao
 
     companion object {
         @Volatile private var instance: AttendDb? = null
 
+        /** 0.2.0: 공유해 준 브라우저를 기억하는 칸 추가. 기존 장소는 null(기본 브라우저). */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE place ADD COLUMN browserPackage TEXT")
+            }
+        }
+
         fun get(context: Context): AttendDb = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AttendDb::class.java, "attend.db")
+                .addMigrations(MIGRATION_1_2)
                 .build().also { instance = it }
         }
     }

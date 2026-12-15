@@ -83,4 +83,23 @@ class RulesTest {
         assertFalse(Rules.handlesLaunch(restored = false, fromHistory = true))
         assertFalse(Rules.handlesLaunch(restored = true, fromHistory = true))
     }
+
+    @Test fun siteLabelMakesWebPlacesDistinct() {
+        assertEquals("example.com", Rules.siteLabel("example.com"))
+        assertEquals("example.com", Rules.siteLabel("https://m.Example.com/check"))
+        assertEquals("example.com", Rules.siteLabel("www.example.com/a"))
+        assertEquals("attend-a.example.com", Rules.siteLabel("attend-a.example.com"))
+        assertEquals("m.com", Rules.siteLabel("m.com"))
+    }
+
+    @Test fun errorPageTitlesAreNotUsedAsNames() {
+        assertTrue(Rules.isErrorTitle("Privacy error"))
+        assertTrue(Rules.isErrorTitle("This site can\u2019t be reached"))
+        assertTrue(Rules.isErrorTitle("개인 정보 보호 오류"))
+        assertTrue(Rules.isErrorTitle("웹페이지를 사용할 수 없음"))
+        assertFalse(Rules.isErrorTitle("NAVER"))
+        assertFalse(Rules.isErrorTitle("갤럭시 스토어 출석체크"))
+        assertFalse(Rules.isErrorTitle(null))
+        assertFalse(Rules.isErrorTitle(" "))
+    }
 }

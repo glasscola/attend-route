@@ -110,8 +110,14 @@ class MainActivity : ComponentActivity() {
     private val runningId = MutableStateFlow<Long?>(null)
     /** 공유로 등록한 결과. 화면에 "등록했어요"·"바꿀까요?"를 띄운다. */
     private val shareOutcome = MutableStateFlow<Repo.ShareResult?>(null)
+
+    /** 방금 공유가 브라우저 오류 화면에서 왔는가(페이지가 열리기 전에 공유). */
+    private val shareFromError = MutableStateFlow(false)
     private val today = MutableStateFlow(Rules.dayKey(LocalDate.now()))
     private var tab by mutableIntStateOf(0)
+
+    /** 정확한 시각을 원하는데 권한이 없어 켜기 안내를 띄울지(Android 12 이상). */
+    private val exactAsk = MutableStateFlow(false)
 
     /** 첫 실행(또는 새로 설치한 출석 앱)에서 자동 등록한 곳 이름. 안내 카드에 보인다. */
     private val seededNames = MutableStateFlow<List<String>>(emptyList())
@@ -165,6 +171,12 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // 정확 알림 권한은 설정 화면에서 바뀌므로 돌아올 때마다 다시 본다.
+        exactAsk.value = Build.VERSION.SDK_INT >= 31 && repo.settings.exactWanted && !Alarms.canExact(this)
+    }
+
     override fun onStart() {
         super.onStart()
         val id = routeOpenId
@@ -207,12 +219,16 @@ class MainActivity : ComponentActivity() {
                     Toast.makeText(this, "공유한 내용에서 주소를 찾지 못했어요.", Toast.LENGTH_LONG).show()
                 } else {
                     val pkg = sharePackage()
+                    val browser = shareBrowser()
                     repo.settings.pendingPkg = null
-                    val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim()
-                        ?.takeIf { it.isNotEmpty() && Rules.extractUrl(it) == null }?.take(30)
-                    val name = subject ?: pkg?.let { appLabel(it) } ?: Rules.hostOf(url) ?: "출석 화면"
+                    val rawSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim()
+                    val fromError = Rules.isErrorTitle(rawSubject)
+                    val subject = rawSubject
+                        ?.takeIf { it.isNotEmpty() && !fromError && Rules.extractUrl(it) == null }?.take(30)
+                    val name = subject ?: pkg?.let { appLabel(it) } ?: Rules.siteLabel(url)
                     lifecycleScope.launch {
-                        shareOutcome.value = repo.registerShared(url, name, pkg)
+                        shareFromError.value = fromError
+                        shareOutcome.value = repo.registerShared(url, name, pkg, browser)
                         tab = 1
                     }
                 }
@@ -229,6 +245,11 @@ class MainActivity : ComponentActivity() {
         return listOfNotNull(repo.settings.pendingPkg, fromRef)
             .firstOrNull { it != packageName && it != "android" && !isBrowser(it) && isInstalled(it) }
     }
+
+    /** 공유를 보낸 앱이 브라우저면 그 브라우저(다음부터 그 브라우저 탭으로 연다). */
+    private fun shareBrowser(): String? =
+        referrer?.takeIf { it.scheme == "android-app" }?.host
+            ?.takeIf { it != packageName && isBrowser(it) }
 
     private fun isInstalled(pkg: String) = packageManager.getLaunchIntentForPackage(pkg) != null
 
@@ -432,6 +453,7 @@ class MainActivity : ComponentActivity() {
     ) {
         val scope = rememberCoroutineScope()
         val seeded by seededNames.collectAsState()
+        val askExact by exactAsk.collectAsState()
         var canNotify by remember { mutableStateOf(Alarms.canNotify(this)) }
         val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
             canNotify = it
@@ -506,6 +528,25 @@ class MainActivity : ComponentActivity() {
                         accent = Ink.Red,
                     ) {
                         PrimaryButton("알림 허용", onClick = { permission.launch(android.Manifest.permission.POST_NOTIFICATIONS) })
+                    }
+                }
+            } else if (askExact) {
+                item {
+                    Notice(
+                        "정확한 시각에 받으려면 '알람 및 리마인더'를 허용해 주세요.",
+                        "지금은 ${repo.settings.notifyTime}부터 10분 안에 울려요.",
+                        modifier = Modifier.padding(top = 16.dp),
+                    ) {
+                        TextAction("10분 괜찮아요", onClick = {
+                            repo.settings.exactWanted = false
+                            exactAsk.value = false
+                            Alarms.scheduleAll(this@MainActivity)
+                        }, color = Ink.Sub)
+                        PrimaryButton("허용하기", onClick = {
+                            startActivity(
+                                Intent(SysSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")),
+                            )
+                        })
                     }
                 }
             }
@@ -789,6 +830,8 @@ class MainActivity : ComponentActivity() {
                     )
                     SubText(
                         (if (place.url.isBlank()) "앱 첫 화면" else "출석 화면 바로") +
+                            (place.browserPackage?.takeIf { place.targetPackage == null && isInstalled(it) }
+                                ?.let { " · ${appLabel(it)}" } ?: "") +
                             if (place.enabled) "" else " · 꺼 둠",
                     )
                 }
@@ -1021,7 +1064,12 @@ class MainActivity : ComponentActivity() {
                 },
             ) {
                 Text(shownName(o.place), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text("다음부터 이 출석 화면이 바로 열려요.")
+                val fromError by shareFromError.collectAsState()
+                if (fromError) {
+                    Text("페이지가 열리기 전에 공유했어요. [시험 열기]로 출석 화면이 맞는지 확인해 주세요.", color = Ink.Sub)
+                } else {
+                    Text("다음부터 이 출석 화면이 바로 열려요.")
+                }
             }
             is Repo.ShareResult.Exists -> AppDialog(
                 title = "이미 등록돼 있어요",
@@ -1038,7 +1086,7 @@ class MainActivity : ComponentActivity() {
                         PrimaryButton(
                             "바꾸기",
                             onClick = {
-                                lifecycleScope.launch { repo.replaceUrl(o.old, o.url, o.pkg) }
+                                lifecycleScope.launch { repo.replaceUrl(o.old, o.url, o.pkg, o.browser) }
                                 Toast.makeText(this@MainActivity, "바꿨어요", Toast.LENGTH_SHORT).show()
                                 close()
                             },
@@ -1047,7 +1095,7 @@ class MainActivity : ComponentActivity() {
                         SecondaryButton(
                             "따로 추가",
                             onClick = {
-                                lifecycleScope.launch { repo.addPlace(o.name, o.url, o.pkg) }
+                                lifecycleScope.launch { repo.addPlace(o.name, o.url, o.pkg, browser = o.browser) }
                                 close()
                             },
                             modifier = Modifier.fillMaxWidth(),
@@ -1120,7 +1168,7 @@ class MainActivity : ComponentActivity() {
             runCatching {
                 packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
             }.getOrNull()
-        } ?: "출석 화면"
+        } ?: Rules.siteLabel(n)
     }
 
     // ───────────────────────── 설정 ─────────────────────────
@@ -1190,10 +1238,11 @@ class MainActivity : ComponentActivity() {
             SwitchRow(
                 "정확한 시각에 알림",
                 if (exact && !Alarms.canExact(this@MainActivity)) "권한이 없어 10분 안에 울려요"
-                else if (exact) "정한 분에 울려요" else "정한 시각부터 10분 안에 울려요",
+                else if (exact) "정한 분에 울려요 · 기기에 따라 다음 알람으로 표시돼요" else "정한 시각부터 10분 안에 울려요",
                 exact,
             ) { on ->
                 exact = on; s.exactWanted = on
+                exactAsk.value = on && Build.VERSION.SDK_INT >= 31 && !Alarms.canExact(this@MainActivity)
                 if (on && !Alarms.canExact(this@MainActivity) && Build.VERSION.SDK_INT >= 31) {
                     startActivity(
                         Intent(SysSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")),

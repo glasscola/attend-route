@@ -62,7 +62,15 @@ object Alarms {
         val am = context.getSystemService(AlarmManager::class.java)
         val at = time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val pi = pending(context, kind)
-        if (exactWanted && canExact(context)) {
+        if (exactWanted && canExact(context) && kind == KIND_MAIN) {
+            // 매일 첫 알림은 알람시계 예약: 설치 직후 재부팅해 앱 대기 버킷이 '안 씀'이어도 미뤄지지 않는다
+            // (2026-12-13 노트9에서 일반 정확 예약이 약 24시간 밀림). 기기에 따라 잠금 화면 등에 다음 알람으로 표시된다.
+            val show = PendingIntent.getActivity(
+                context, 0, Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(at, show), pi)
+        } else if (exactWanted && canExact(context)) {
             am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         } else {
             // setAndAllowWhileIdle은 Android 10 노트9에서 창이 5시간 넘게 잡혔다(2026-12-13 확인).
