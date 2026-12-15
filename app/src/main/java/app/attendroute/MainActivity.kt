@@ -111,8 +111,9 @@ class MainActivity : ComponentActivity() {
     /** 공유로 등록한 결과. 화면에 "등록했어요"·"바꿀까요?"를 띄운다. */
     private val shareOutcome = MutableStateFlow<Repo.ShareResult?>(null)
 
-    /** 방금 공유가 브라우저 오류 화면에서 왔는가(페이지가 열리기 전에 공유). */
-    private val shareFromError = MutableStateFlow(false)
+    /** 방금 공유한 화면에 대한 안내(오류 화면·로그인 화면·사이트 첫 화면). */
+    private enum class ShareNote { NONE, ERROR, LOGIN, HOME }
+    private val shareNote = MutableStateFlow(ShareNote.NONE)
     private val today = MutableStateFlow(Rules.dayKey(LocalDate.now()))
     private var tab by mutableIntStateOf(0)
 
@@ -175,10 +176,18 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // 정확 알림 권한은 설정 화면에서 바뀌므로 돌아올 때마다 다시 본다.
         exactAsk.value = Build.VERSION.SDK_INT >= 31 && repo.settings.exactWanted && !Alarms.canExact(this)
+        checkReturned()
     }
 
-    override fun onStart() {
-        super.onStart()
+    override fun onPause() {
+        super.onPause()
+        // 연 화면의 첫 화면이 투명하면(알리익스프레스) 이 화면이 멈춤(onStop)까지 가지 않는다.
+        // 그래서 나간 것을 onPause로 본다(2026-12-15 노트9: 돌아와도 완료로 기록되지 않던 원인).
+        if (routeOpenId != null) routeAway = true
+    }
+
+    /** 차례로 열기로 연 화면에서 돌아왔는지 본다. onStart가 아니라 onResume에서 부른다(위 onPause 참고). */
+    private fun checkReturned() {
         val id = routeOpenId
         // 진행 화면을 닫았으면(그만하기·닫기) 돌아와도 완료로 기록하지 않는다.
         if (routeAway && id != null && runningId.value != id) {
@@ -211,6 +220,7 @@ class MainActivity : ComponentActivity() {
                 val counting = autoNext.value?.paused == false
                 if (!routeAway && !returning && !counting) lifecycleScope.launch { startNext() }
             }
+            ACTION_PLACES -> tab = 1
             Intent.ACTION_SEND -> {
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT)
                 val url = Rules.extractUrl(text)
@@ -224,10 +234,17 @@ class MainActivity : ComponentActivity() {
                     val rawSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim()
                     val fromError = Rules.isErrorTitle(rawSubject)
                     val subject = rawSubject
-                        ?.takeIf { it.isNotEmpty() && !fromError && Rules.extractUrl(it) == null }?.take(30)
+                        ?.takeIf { it.isNotEmpty() && !fromError && Rules.extractUrl(it) == null }
+                        ?.let { Rules.cleanTitle(it) }?.take(30)
                     val name = subject ?: pkg?.let { appLabel(it) } ?: Rules.siteLabel(url)
+                    val note = when {
+                        fromError -> ShareNote.ERROR
+                        Rules.isLoginUrl(url) -> ShareNote.LOGIN
+                        pkg == null && Rules.isHomePage(url) -> ShareNote.HOME
+                        else -> ShareNote.NONE
+                    }
                     lifecycleScope.launch {
-                        shareFromError.value = fromError
+                        shareNote.value = note
                         shareOutcome.value = repo.registerShared(url, name, pkg, browser)
                         tab = 1
                     }
@@ -664,7 +681,8 @@ class MainActivity : ComponentActivity() {
             if (place.memo.isNotBlank()) Text(place.memo, modifier = Modifier.padding(top = 4.dp))
             SubText(
                 "출석 화면에서 직접 출석하고 돌아오면 완료로 기록하고 다음 곳을 열어요. " +
-                    "바로 돌아왔거나 열리지 않았으면 아래에서 고르세요.",
+                    "바로 돌아왔거나 열리지 않았으면 아래에서 고르세요. " +
+                    "로그인 화면이 나오면 먼저 로그인해 두세요. 다음부터는 바로 들어가요.",
                 Modifier.padding(top = 6.dp),
             )
             Spacer(Modifier.height(12.dp))
@@ -1052,23 +1070,50 @@ class MainActivity : ComponentActivity() {
     private fun ShareOutcomeDialog(o: Repo.ShareResult, onRename: (Place) -> Unit) {
         val close = { shareOutcome.value = null }
         when (o) {
-            is Repo.ShareResult.Added -> AppDialog(
-                title = "등록했어요",
-                titleIcon = LineIcons.CheckCircle,
-                onDismiss = close,
-                actions = {
-                    DialogActions {
-                        TextAction("이름 바꾸기", onClick = { close(); onRename(o.place) })
-                        PrimaryButton("확인", onClick = close)
+            is Repo.ShareResult.Added -> {
+                // 등록 창에서 바로 이름을 고친다(페이지 제목이 알아보기 어려울 때가 많다).
+                var name by remember(o.place.id) { mutableStateOf(shownName(o.place)) }
+                val save = {
+                    val p = o.place
+                    val n = name
+                    lifecycleScope.launch { repo.rename(p, n) }
+                    close()
+                }
+                AppDialog(
+                    title = "등록했어요",
+                    titleIcon = LineIcons.CheckCircle,
+                    onDismiss = save,
+                    actions = {
+                        DialogActions {
+                            TextAction("더 고치기", onClick = { close(); onRename(o.place) })
+                            PrimaryButton("확인", onClick = save)
+                        }
+                    },
+                ) {
+                    OutlinedTextField(
+                        name, { name = it },
+                        label = { Text("이름") }, singleLine = true,
+                        supportingText = { Text("알아보기 쉬운 이름으로 바꿔도 돼요. 예: 네이버 출석") },
+                        shape = FieldShape, colors = fieldColors(), modifier = Modifier.fillMaxWidth(),
+                    )
+                    val suggest = Rules.siteWord(o.place.url) + " 출석"
+                    if (!name.contains("출석") && o.place.url.isNotBlank()) {
+                        TextAction("‘$suggest’(으)로", onClick = { name = suggest })
                     }
-                },
-            ) {
-                Text(shownName(o.place), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                val fromError by shareFromError.collectAsState()
-                if (fromError) {
-                    Text("페이지가 열리기 전에 공유했어요. [시험 열기]로 출석 화면이 맞는지 확인해 주세요.", color = Ink.Sub)
-                } else {
-                    Text("다음부터 이 출석 화면이 바로 열려요.")
+                    val note by shareNote.collectAsState()
+                    when (note) {
+                        ShareNote.ERROR -> Text(
+                            "페이지가 열리기 전에 공유했어요. [시험 열기]로 출석 화면이 맞는지 확인해 주세요.", color = Ink.Sub,
+                        )
+                        ShareNote.LOGIN -> Text(
+                            "로그인 화면이 등록됐어요. 먼저 로그인한 뒤 출석 화면에서 다시 공유해 주세요.", color = Ink.Sub,
+                        )
+                        ShareNote.HOME -> Text(
+                            "사이트 첫 화면이 등록됐어요. 출석 화면까지 들어가서 다시 공유하면 그 화면이 바로 열려요.",
+                            color = Ink.Sub,
+                        )
+                        ShareNote.NONE -> Text("다음부터 이 출석 화면이 바로 열려요.")
+                    }
                 }
             }
             is Repo.ShareResult.Exists -> AppDialog(
@@ -1295,6 +1340,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_START = "app.attendroute.START"
         private const val KEY_TAB = "tab"
+        /** 앱 아이콘 메뉴의 '출석 루트에 등록': 장소 탭을 연다. */
+        const val ACTION_PLACES = "app.attendroute.action.PLACES"
 
         /** 하단 탭: 오늘·장소·설정. */
         private val TABS = listOf(

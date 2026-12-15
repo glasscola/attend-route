@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 공유 창 위쪽(직접 공유)에 '출석 루트에 등록'을 띄운다. 바로가기는 ShareShortcut.kt가 올린다. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <share-target android:targetClass="app.attendroute.MainActivity">
+        <data android:mimeType="text/plain" />
+        <category android:name="app.attendroute.category.SHARE_TARGET" />
+    </share-target>
+</shortcuts>

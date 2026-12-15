@@ -113,4 +113,28 @@ class RulesTest {
         assertEquals(null, Rules.soleNativeApp(setOf("a.one", "a.two"), browsers, "app.attendroute.mobile"))
         assertEquals(null, Rules.soleNativeApp(setOf("app.attendroute.mobile"), browsers, "app.attendroute.mobile"))
     }
+
+    @Test fun cleanTitleKeepsMainPart() {
+        assertEquals("매일 출석체크", Rules.cleanTitle("매일 출석체크 | 11번가"))
+        assertEquals("출석 이벤트", Rules.cleanTitle("출석 이벤트 - 쇼핑몰"))
+        assertEquals("NAVER", Rules.cleanTitle(" NAVER "))
+        assertEquals("A - 출석", Rules.cleanTitle("A - 출석"))
+    }
+
+    @Test fun homeAndLoginPagesAreDetected() {
+        assertTrue(Rules.isHomePage("https://m.naver.com/"))
+        assertTrue(Rules.isHomePage("https://example.com"))
+        assertFalse(Rules.isHomePage("https://example.com/attend"))
+        assertFalse(Rules.isHomePage("https://example.com/?event=1"))
+        assertTrue(Rules.isLoginUrl("https://nid.naver.com/nidlogin.login"))
+        assertTrue(Rules.isLoginUrl("https://shop.example.com/member/login?next=/attend"))
+        assertFalse(Rules.isLoginUrl("https://example.com/attend"))
+    }
+
+    @Test fun siteWordPicksMainDomain() {
+        assertEquals("naver", Rules.siteWord("https://nid.naver.com/nidlogin.login"))
+        assertEquals("naver", Rules.siteWord("https://m.naver.com/"))
+        assertEquals("11st", Rules.siteWord("https://shop.11st.co.kr/attend"))
+        assertEquals("example", Rules.siteWord("https://attend-a.example.com"))
+    }
 }

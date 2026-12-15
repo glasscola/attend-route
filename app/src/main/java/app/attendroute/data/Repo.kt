@@ -81,6 +81,12 @@ class Repo(context: Context) {
         return dao.place(id)!!
     }
 
+    /** 이름만 바꾼다(공유 직후 등록 창에서). */
+    suspend fun rename(place: Place, name: String) {
+        if (name.isBlank() || name.trim() == place.name) return
+        dao.updatePlace(place.copy(name = name.trim()))
+    }
+
     /** 같은 곳의 출석 화면을 새 주소로 바꾼다(주소가 바뀌었을 때). */
     suspend fun replaceUrl(old: Place, url: String, pkg: String?, browser: String? = null) {
         dao.updatePlace(

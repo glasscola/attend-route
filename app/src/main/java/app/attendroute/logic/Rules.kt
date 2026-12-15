@@ -98,6 +98,49 @@ object Rules {
     fun soleNativeApp(handlers: Set<String>, browsers: Set<String>, self: String): String? =
         (handlers - browsers - self).singleOrNull()
 
+    /**
+     * 페이지 제목을 장소 이름으로 다듬는다. "매일 출석체크 | 11번가" → "매일 출석체크".
+     * 앞부분이 두 글자보다 짧으면 원래 제목을 쓴다.
+     */
+    fun cleanTitle(title: String): String {
+        val t = title.trim()
+        val first = t.split(" | ", " - ", " \u2013 ", " \u2014 ", " :: ", " : ").first().trim()
+        return if (first.length >= 2) first else t
+    }
+
+    /**
+     * 이름 제안에 쓸 사이트 대표 단어. "https://nid.naver.com/x" → "naver", "shop.11st.co.kr" → "11st".
+     */
+    fun siteWord(url: String): String {
+        val labels = siteLabel(url).split('.').filter { it.isNotEmpty() }
+        if (labels.size < 2) return labels.firstOrNull().orEmpty()
+        val second = labels[labels.size - 2]
+        val countrySecond = labels.last().length == 2 && second in setOf("co", "or", "go", "ne", "ac", "com", "net", "org")
+        return if (countrySecond && labels.size >= 3) labels[labels.size - 3] else second
+    }
+
+    /** 사이트 첫 화면 주소인가(경로·검색어 없음). 출석 화면이 아니라 첫 화면을 공유한 경우를 알린다. */
+    fun isHomePage(url: String): Boolean {
+        val u = runCatching { java.net.URI(url) }.getOrNull() ?: return false
+        if (u.host.isNullOrEmpty()) return false
+        val path = u.path.orEmpty()
+        return (path.isEmpty() || path == "/") && u.query.isNullOrEmpty() && u.fragment.isNullOrEmpty()
+    }
+
+    /** 로그인 화면 주소인가. 로그인 화면을 등록하면 매번 로그인 화면이 열린다. */
+    fun isLoginUrl(url: String): Boolean {
+        val u = runCatching { java.net.URI(url) }.getOrNull() ?: return false
+        val host = u.host?.lowercase() ?: return false
+        if (host in loginHosts) return true
+        val path = u.path.orEmpty().lowercase()
+        return loginWords.any { path.contains(it) }
+    }
+
+    private val loginHosts = setOf(
+        "nid.naver.com", "accounts.google.com", "accounts.kakao.com", "logins.daum.net", "login.11st.co.kr",
+    )
+    private val loginWords = listOf("login", "signin", "sign-in", "sign_in", "logon")
+
     /** 주소의 사이트 이름(www. 뺌, 소문자). 주소가 아니면 null. */
     fun hostOf(url: String): String? =
         runCatching { java.net.URI(url).host }.getOrNull()?.lowercase()?.removePrefix("www.")

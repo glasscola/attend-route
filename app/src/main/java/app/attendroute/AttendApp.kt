@@ -8,5 +8,6 @@ class AttendApp : Application() {
         super.onCreate()
         Alarms.ensureChannel(this)
         Alarms.scheduleAll(this)
+        ShareShortcut.publish(this)
     }
 }
