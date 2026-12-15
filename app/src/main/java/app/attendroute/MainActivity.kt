@@ -492,6 +492,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * 로그인하느라 출석 화면까지 못 간 곳을 다시 연다(2026-12-15 원스토어: 로그인 뒤 메인으로 가 버림).
+     * 다른 앱이 로그인을 마쳤는지는 알 수 없어서 자동으로는 못 하고, 돌아와서 한 번 누르게 한다.
+     * 완료 기록을 지우고 같은 곳을 차례로 열기로 다시 연다(이번엔 로그인돼 있어 바로 들어간다).
+     */
+    private suspend fun reopenAfterLogin(id: Long) {
+        autoJob?.cancel()
+        autoNext.value = null
+        repo.unmark(id)
+        val place = repo.dao.place(id) ?: return
+        openRoute(place)
+    }
+
     private fun pauseCountdown() {
         autoJob?.cancel()
         autoNext.value = autoNext.value?.copy(paused = true)
@@ -796,7 +809,9 @@ class MainActivity : ComponentActivity() {
                 PrimaryButton("멈춤", onClick = { pauseCountdown() }, modifier = Modifier.weight(1f), leading = LineIcons.Pause)
                 SecondaryButton("지금 열기", onClick = { scope.launch { startNext() } }, modifier = Modifier.weight(1f))
             }
+            ReopenAfterLogin(auto.doneId)
         } else {
+            if (status == Repo.STATUS_DONE) ReopenAfterLogin(auto.doneId)
             if (remaining > 0 || status == Repo.STATUS_DONE) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (remaining > 0) {
@@ -820,6 +835,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** 방금 연 곳에서 로그인만 하고 돌아왔을 때 출석 화면을 다시 여는 버튼. */
+    @Composable
+    private fun ReopenAfterLogin(id: Long) {
+        // 누르면 이 카드가 사라져 카드의 scope가 취소되므로 화면(lifecycleScope)에서 실행한다
+        // (2026-12-15 노트9: 기록만 되돌리고 다시 열지 않던 원인).
+        TextAction(
+            "로그인만 하고 왔어요 · 출석 화면 다시 열기",
+            onClick = { lifecycleScope.launch { reopenAfterLogin(id) } },
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        )
+    }
+
     /** 출석 화면을 열어 둔 동안(또는 바로 돌아왔을 때) 고르는 조작. */
     @Composable
     private fun RunningBlock(place: Place, active: List<Place>, recorded: Set<Long>) {
@@ -839,7 +866,7 @@ class MainActivity : ComponentActivity() {
             SubText(
                 "출석 화면에서 직접 출석하고 돌아오면 완료로 기록하고 다음 곳을 열어요. " +
                     "바로 돌아왔거나 열리지 않았으면 아래에서 고르세요. " +
-                    "로그인 화면이 나오면 먼저 로그인해 두세요. 다음부터는 바로 들어가요.",
+                    "로그인 화면이 나오면 로그인한 뒤 돌아와서 [출석 화면 다시 열기]를 누르세요. 다음부터는 바로 들어가요.",
                 Modifier.padding(top = 6.dp),
             )
             Spacer(Modifier.height(12.dp))
