@@ -245,7 +245,8 @@ class MainActivity : ComponentActivity() {
                 val url = Rules.extractUrl(text)
                     ?.let { Rules.normalizeUrl(it) }
                 if (url == null) {
-                    Toast.makeText(this, "공유한 내용에서 주소를 찾지 못했어요.", Toast.LENGTH_LONG).show()
+                    // 무엇이 왔는지 보여 줘야 원인을 찾을 수 있다(2026-12-15 사용자: 계속 "주소를 못 찾음").
+                    Toast.makeText(this, "공유한 내용에서 주소를 찾지 못했어요.\n받은 내용: ${text?.take(80) ?: "(없음)"}", Toast.LENGTH_LONG).show()
                 } else {
                     val pkg = sharePackage()
                     val browser = shareBrowser()
@@ -375,7 +376,7 @@ class MainActivity : ComponentActivity() {
         val url = intent.dataString?.let { Rules.normalizeUrl(it) }
         if (url == null) {
             // 예전에는 아무 안내 없이 끝나서 버튼이 안 눌린 것처럼 보였다(2026-12-15 사용자).
-            Toast.makeText(this, "이 화면 주소는 등록할 수 없어요. 출석 화면에서 공유 → 출석 루트로 시도해 보세요.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "이 화면 주소는 등록할 수 없어요.\n받은 주소: ${intent.dataString?.take(80) ?: "(브라우저가 주소를 넘겨주지 않음)"}", Toast.LENGTH_LONG).show()
             return
         }
         val rawTitle = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim()

@@ -66,7 +66,7 @@ object Rules {
      */
     fun siteLabel(name: String): String {
         val t = name.trim()
-        val host = if (t.contains("://")) runCatching { java.net.URI(t).host }.getOrNull() ?: t
+        val host = if (t.contains("://")) parts(t)?.host ?: t
         else t.substringBefore('/')
         var h = host.lowercase()
         for (p in listOf("www.", "m.", "mobile.")) if (h.startsWith(p) && h.count { it == '.' } >= 2) h = h.removePrefix(p)
@@ -128,18 +128,15 @@ object Rules {
 
     /** 사이트 첫 화면 주소인가(경로·검색어 없음). 출석 화면이 아니라 첫 화면을 공유한 경우를 알린다. */
     fun isHomePage(url: String): Boolean {
-        val u = runCatching { java.net.URI(url) }.getOrNull() ?: return false
-        if (u.host.isNullOrEmpty()) return false
-        val path = u.path.orEmpty()
-        return (path.isEmpty() || path == "/") && u.query.isNullOrEmpty() && u.fragment.isNullOrEmpty()
+        val u = parts(url) ?: return false
+        return (u.path.isEmpty() || u.path == "/") && u.query.isEmpty() && u.fragment.isEmpty()
     }
 
     /** 로그인 화면 주소인가. 로그인 화면을 등록하면 매번 로그인 화면이 열린다. */
     fun isLoginUrl(url: String): Boolean {
-        val u = runCatching { java.net.URI(url) }.getOrNull() ?: return false
-        val host = u.host?.lowercase() ?: return false
-        if (host in loginHosts) return true
-        val path = u.path.orEmpty().lowercase()
+        val u = parts(url) ?: return false
+        if (u.host in loginHosts) return true
+        val path = u.path.lowercase()
         return loginWords.any { path.contains(it) }
     }
 
@@ -150,7 +147,7 @@ object Rules {
 
     /** 주소의 사이트 이름(www. 뺌, 소문자). 주소가 아니면 null. */
     fun hostOf(url: String): String? =
-        runCatching { java.net.URI(url).host }.getOrNull()?.lowercase()?.removePrefix("www.")
+        parts(url)?.host?.removePrefix("www.")
 
     /**
      * 새로 공유받은 출석 화면이 이미 등록한 곳과 같은 곳인지.
@@ -207,12 +204,39 @@ object Rules {
             "https://$trimmed"
         }
         val fixed = escapeLoose(withScheme)
-        val uri = runCatching { java.net.URI(fixed) }.getOrNull() ?: return null
-        val scheme = uri.scheme?.lowercase() ?: return null
-        if (scheme != "http" && scheme != "https") return null
-        val host = uri.host ?: return null
-        if (!host.contains('.')) return null
+        val u = parts(fixed) ?: return null
+        if (u.scheme != "http" && u.scheme != "https") return null
         return fixed
+    }
+
+    /** 주소를 나눈 조각. host는 소문자, 포트·사용자 정보는 뺀다. */
+    data class UrlParts(val scheme: String, val host: String, val path: String, val query: String, val fragment: String)
+
+    /**
+     * 주소를 너그럽게 나눈다. java.net.URI는 #이 두 번 있는 주소(…/#/event#top)나 한글 도메인을 거부해
+     * 크롬 [등록]·공유가 "주소를 못 찾음"으로 끝났다(2026-12-15 사용자). 사이트 이름에 점이 없거나
+     * 빈칸·이상한 글자가 있으면 null.
+     */
+    fun parts(url: String): UrlParts? {
+        val t = url.trim()
+        val sep = t.indexOf("://")
+        if (sep <= 0) return null
+        val scheme = t.substring(0, sep).lowercase()
+        if (!scheme.all { it.isLetterOrDigit() || it == '+' || it == '.' || it == '-' }) return null
+        val rest = t.substring(sep + 3)
+        val authEnd = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }.let { if (it < 0) rest.length else it }
+        var host = rest.substring(0, authEnd).substringAfterLast('@')
+        val colon = host.lastIndexOf(':')
+        if (colon >= 0 && host.substring(colon + 1).all { it.isDigit() }) host = host.substring(0, colon)
+        host = host.lowercase().trimEnd('.')
+        if (host.isEmpty() || !host.contains('.') || host.startsWith('.')) return null
+        if (host.any { it.isWhitespace() || it in "<>\"{}|\\^`[]%" }) return null
+        val tail = rest.substring(authEnd)
+        val fragment = tail.substringAfter('#', "")
+        val beforeFrag = tail.substringBefore('#')
+        val query = beforeFrag.substringAfter('?', "")
+        val path = beforeFrag.substringBefore('?')
+        return UrlParts(scheme, host, path, query, fragment)
     }
 
     private const val LOOSE_CHARS = "|{}^`\\\"<>[]"
@@ -225,10 +249,13 @@ object Rules {
         val start = url.indexOf("://").let { if (it < 0) 0 else url.indexOf('/', it + 3).let { p -> if (p < 0) url.length else p } }
         val sb = StringBuilder(url.substring(0, start))
         var i = start
+        var seenHash = false
         while (i < url.length) {
             val c = url[i]
+            if (c == '#' && !seenHash) { seenHash = true; sb.append(c); i++; continue }
             when {
                 c in LOOSE_CHARS -> sb.append('%').append("%02X".format(c.code))
+                c == '#' && seenHash -> sb.append("%23")
                 c == '%' && !(i + 2 < url.length && url[i + 1].isHex() && url[i + 2].isHex()) -> sb.append("%25")
                 else -> sb.append(c)
             }

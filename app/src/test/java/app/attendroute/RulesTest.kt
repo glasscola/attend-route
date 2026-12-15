@@ -188,4 +188,19 @@ class RulesTest {
         assertNull(Rules.normalizeUrl("https://a b.org"))
         assertNull(Rules.normalizeUrl("https://localhost/x"))
     }
+
+    @Test fun lenientAddressesAreAccepted() {
+        // #이 두 번(앱 같은 사이트), 한글 도메인, 포트, 밑줄 — 예전에는 "주소를 못 찾음"(2026-12-15 사용자)
+        assertEquals("https://m.example.org/#/event%23top", Rules.normalizeUrl("https://m.example.org/#/event#top"))
+        assertEquals("https://출석.한국/a", Rules.normalizeUrl("https://출석.한국/a"))
+        assertEquals("https://example.org:8443/a", Rules.normalizeUrl("https://example.org:8443/a"))
+        assertEquals("https://m_event.example.org/a", Rules.normalizeUrl("https://m_event.example.org/a"))
+        assertEquals("출석.한국", Rules.siteLabel("https://출석.한국/a"))
+        assertEquals("example.org", Rules.hostOf("https://www.Example.org:8443/x?y#z"))
+        assertTrue(Rules.isHomePage("https://example.org/"))
+        assertFalse(Rules.isHomePage("https://example.org/#/event"))
+        assertTrue(Rules.isLoginUrl("https://m.example.org/member/login?x=1#a#b"))
+        assertNull(Rules.normalizeUrl("ftp://example.org/a"))
+        assertNull(Rules.normalizeUrl("https://nodot/a"))
+    }
 }
