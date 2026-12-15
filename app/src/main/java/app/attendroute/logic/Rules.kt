@@ -53,6 +53,13 @@ object Rules {
     /** 출석 화면에 [awayMs] 동안 다녀왔을 때 완료로 칠지. */
     fun countsAsVisit(awayMs: Long): Boolean = awayMs >= MIN_VISIT_MS
 
+    /**
+     * 화면을 열게 한 요청(공유·출석 시작)을 처리할지.
+     * 화면을 다시 만들 때(회전·글자 크기·다크 모드 등, [restored])나
+     * 최근 앱 목록에서 다시 열 때([fromHistory])는 이미 처리한 요청이라 다시 처리하지 않는다.
+     */
+    fun handlesLaunch(restored: Boolean, fromHistory: Boolean): Boolean = !restored && !fromHistory
+
     /** 주소의 사이트 이름(www. 뺌, 소문자). 주소가 아니면 null. */
     fun hostOf(url: String): String? =
         runCatching { java.net.URI(url).host }.getOrNull()?.lowercase()?.removePrefix("www.")

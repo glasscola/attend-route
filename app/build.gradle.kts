@@ -17,13 +17,29 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        // 정식 키 파일은 저장소 밖에 둔다(경로는 비공개 기록에만).
+        // 경로와 비밀번호는 환경 변수로만 받는다. 파일·저장소·인수인계에 비밀번호를 적지 않는다.
+        val store = System.getenv("ATTENDROUTE_KEYSTORE")
+        val pass = System.getenv("ATTENDROUTE_KEY_PASSWORD")
+        if (!store.isNullOrBlank() && !pass.isNullOrBlank() && file(store).exists()) {
+            create("release") {
+                storeFile = file(store)
+                storePassword = pass
+                keyAlias = "attendroute"
+                keyPassword = pass
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // 정식 서명 키를 만들기 전까지 실기기 시험용으로 디버그 키로 서명한다.
-            signingConfig = signingConfigs.getByName("debug")
+            // 환경 변수가 있으면 정식 키, 없으면 실기기 시험용 디버그 키로 서명한다
+            // (이미 설치된 시험 앱은 디버그 키라 정식 키 APK로는 덮어쓸 수 없다).
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {

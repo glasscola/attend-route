@@ -2,7 +2,9 @@ package app.attendroute
 
 import app.attendroute.logic.Rules
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -73,5 +75,12 @@ class RulesTest {
         assertNull(Rules.normalizeUrl("example .com"))
         assertNull(Rules.normalizeUrl("ftp://example.com"))
         assertNull(Rules.normalizeUrl("javascript://alert.x"))
+    }
+
+    @Test fun launchRequestHandledOnlyOnFreshStart() {
+        assertTrue(Rules.handlesLaunch(restored = false, fromHistory = false))
+        assertFalse(Rules.handlesLaunch(restored = true, fromHistory = false))
+        assertFalse(Rules.handlesLaunch(restored = false, fromHistory = true))
+        assertFalse(Rules.handlesLaunch(restored = true, fromHistory = true))
     }
 }

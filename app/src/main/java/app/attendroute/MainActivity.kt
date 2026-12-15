@@ -134,11 +134,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repo = Repo(this)
+        tab = savedInstanceState?.getInt(KEY_TAB, 0) ?: 0
         lifecycleScope.launch {
             val added = repo.seedKnown { pkg -> packageManager.getLaunchIntentForPackage(pkg) != null }
             if (added.isNotEmpty()) seededNames.value = added
         }
-        handle(intent)
+        val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (Rules.handlesLaunch(restored = savedInstanceState != null, fromHistory = fromHistory)) handle(intent)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 today.value = Rules.dayKey(LocalDate.now())
@@ -151,6 +153,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** 화면을 다시 만들어도(회전·글자 크기 등) 보던 탭을 유지한다. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_TAB, tab)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -160,7 +168,10 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         val id = routeOpenId
-        if (routeAway && id != null) {
+        // 진행 화면을 닫았으면(그만하기·닫기) 돌아와도 완료로 기록하지 않는다.
+        if (routeAway && id != null && runningId.value != id) {
+            stopRoute()
+        } else if (routeAway && id != null) {
             routeOpenId = null
             routeAway = false
             if (Rules.countsAsVisit(SystemClock.elapsedRealtime() - routeOpenedAt)) {
@@ -251,13 +262,25 @@ class MainActivity : ComponentActivity() {
         autoNext.value = null
         val next = repo.pendingToday().firstOrNull()
         if (next == null) {
-            runningId.value = null
+            stopRoute()
             // 다 끝났으면 떠 있는 출석 알림도 지운다.
             androidx.core.app.NotificationManagerCompat.from(this).cancel(Alarms.NOTIFICATION_ID)
             Toast.makeText(this, "오늘 출석을 모두 마쳤어요.", Toast.LENGTH_SHORT).show()
             return
         }
         openRoute(next)
+    }
+
+    /**
+     * 차례로 열기를 끝낸다(그만하기·닫기·모두 마침).
+     * 마지막에 연 곳을 잊어야, 나중에 다른 앱(공유 등)에서 돌아왔을 때 완료로 기록하고 다시 이어 가지 않는다.
+     */
+    private fun stopRoute() {
+        autoJob?.cancel()
+        autoNext.value = null
+        routeOpenId = null
+        routeAway = false
+        runningId.value = null
     }
 
     /** 차례로 열기로 연다. 돌아오면 완료로 기록된다. */
@@ -577,7 +600,7 @@ class MainActivity : ComponentActivity() {
                 if (status != null) {
                     TextAction("되돌리기", onClick = { scope.launch { repo.unmark(auto.doneId) } }, color = Ink.Sub)
                 }
-                TextAction("닫기", onClick = { autoNext.value = null; runningId.value = null }, color = Ink.Navy)
+                TextAction("닫기", onClick = { stopRoute() }, color = Ink.Navy)
             }
         }
     }
@@ -620,7 +643,7 @@ class MainActivity : ComponentActivity() {
             }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
                 TextAction("다시 열기", onClick = { openRoute(place) })
-                TextAction("그만하기", onClick = { runningId.value = null }, color = Ink.Sub)
+                TextAction("그만하기", onClick = { stopRoute() }, color = Ink.Sub)
             }
         }
     }
@@ -1222,6 +1245,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_START = "app.attendroute.START"
+        private const val KEY_TAB = "tab"
 
         /** 하단 탭: 오늘·장소·설정. */
         private val TABS = listOf(
