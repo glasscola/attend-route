@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.app.PendingIntent
 import android.os.Build
+import androidx.core.content.ContextCompat
 import android.widget.RemoteViews
 import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
@@ -124,6 +125,13 @@ class MainActivity : ComponentActivity() {
     private var overlayWaiting: String? = null
     private val shareNote = MutableStateFlow(ShareNote.NONE)
     private val today = MutableStateFlow(Rules.dayKey(LocalDate.now()))
+
+    /** 알림이 화면에 나올 수 있는지, 정확한 시각 예약을 할 수 있는지. 화면으로 돌아올 때마다 다시 본다. */
+    private val notifyOk = MutableStateFlow(true)
+    private val exactOk = MutableStateFlow(true)
+    private val notifyPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        refreshAlertState()
+    }
     private var tab by mutableIntStateOf(0)
 
     /**
@@ -174,6 +182,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        refreshAlertState()
         checkReturned()
         // '다른 앱 위에 표시'를 허용하고 돌아왔으면 그 앱을 [등록] 버튼과 함께 연다.
         val waiting = overlayWaiting
@@ -196,6 +205,67 @@ class MainActivity : ComponentActivity() {
         // 연 화면의 첫 화면이 투명하면(알리익스프레스) 이 화면이 멈춤(onStop)까지 가지 않는다.
         // 그래서 나간 것을 onPause로 본다(2026-12-15 노트9: 돌아와도 완료로 기록되지 않던 원인).
         if (routeOpenId != null) routeAway = true
+    }
+
+    private fun refreshAlertState() {
+        notifyOk.value = Alarms.canNotify(this)
+        val exact = Alarms.canExact(this)
+        // '알람 및 리마인더'를 방금 허용하고 돌아왔으면 정확한 시각으로 다시 예약한다.
+        if (exact && !exactOk.value) Alarms.scheduleAll(this)
+        exactOk.value = exact
+    }
+
+    /**
+     * 알림 권한 요청(안드로이드 13+). 두 번까지는 시스템 창으로 묻고, 그 뒤에는
+     * 시스템이 창을 더 띄우지 않으므로 앱 알림 설정 화면을 연다.
+     */
+    private fun askNotify() {
+        val s = repo.settings
+        if (Build.VERSION.SDK_INT >= 33 && !notifyOk.value && s.notifyAsks < 2 &&
+            ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            s.notifyAsks = s.notifyAsks + 1
+            notifyPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            val intent = Intent(SysSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(SysSettings.EXTRA_APP_PACKAGE, packageName)
+            runCatching { startActivity(intent) }
+        }
+    }
+
+    /** '알람 및 리마인더'(정확한 시각 알람) 허용 화면을 연다. 안드로이드 14부터 새로 설치하면 꺼져 있다. */
+    private fun askExact() {
+        if (Build.VERSION.SDK_INT < 31) return
+        runCatching {
+            startActivity(
+                Intent(SysSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")),
+            )
+        }
+    }
+
+    /** 알림이 안 나오거나 늦게 나올 상태면 이유와 고치는 버튼을 보인다. 둘 다 괜찮으면 아무것도 안 보인다. */
+    @Composable
+    private fun AlertSetup(modifier: Modifier = Modifier) {
+        val okNotify by notifyOk.collectAsState()
+        val okExact by exactOk.collectAsState()
+        val time = Rules.ampm(repo.settings.notifyTime)
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!okNotify) {
+                Notice(
+                    "알림이 꺼져 있어요",
+                    "이대로면 매일 $time 출석 알림이 오지 않아요.",
+                    accent = Ink.Red,
+                ) { PrimaryButton("알림 켜기", onClick = { askNotify() }) }
+            }
+            if (!okExact) {
+                Notice(
+                    "알림이 최대 10분 늦을 수 있어요",
+                    "‘알람 및 리마인더’를 허용하면 $time 정각에 와요.",
+                    accent = Ink.Red,
+                ) { PrimaryButton("허용하기", onClick = { askExact() }) }
+            }
+        }
     }
 
     /** 차례로 열기로 연 화면에서 돌아왔는지 본다. onStart가 아니라 onResume에서 부른다(위 onPause 참고). */
@@ -510,6 +580,14 @@ class MainActivity : ComponentActivity() {
         var editing by remember { mutableStateOf<Draft?>(null) }
         var adding by remember { mutableStateOf(false) }
         var grid by remember { mutableStateOf(false) }
+        // 처음 켰을 때, 그리고 처음 등록한 뒤에 알림 권한을 자동으로 묻는다(안드로이드 13+, 최대 두 번).
+        val hasPlaces = places.isNotEmpty()
+        androidx.compose.runtime.LaunchedEffect(hasPlaces) {
+            val asks = repo.settings.notifyAsks
+            if (Build.VERSION.SDK_INT >= 33 && !Alarms.canNotify(this@MainActivity) &&
+                (asks == 0 || (hasPlaces && asks == 1))
+            ) askNotify()
+        }
 
         Scaffold(
             containerColor = Ink.White,
@@ -595,10 +673,6 @@ class MainActivity : ComponentActivity() {
         onAdd: () -> Unit,
     ) {
         val scope = rememberCoroutineScope()
-        var canNotify by remember { mutableStateOf(Alarms.canNotify(this)) }
-        val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-            canNotify = it
-        }
         val active = places.filter { it.enabled }
         val byId = records.associateBy { it.placeId }
         val remaining = active.count { it.id !in byId }
@@ -649,17 +723,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            if (!canNotify && Build.VERSION.SDK_INT >= 33) {
-                item {
-                    Notice(
-                        "매일 ${Rules.ampm(repo.settings.notifyTime)}에 출석 알림을 보내려면 허용해 주세요.",
-                        modifier = Modifier.padding(top = 16.dp),
-                        accent = Ink.Red,
-                    ) {
-                        PrimaryButton("알림 허용", onClick = { permission.launch(android.Manifest.permission.POST_NOTIFICATIONS) })
-                    }
-                }
-            }
+            item { AlertSetup(Modifier.padding(top = 16.dp)) }
             if (active.isNotEmpty()) {
                 item { SectionTitle("출석 목록", Modifier.padding(top = 24.dp, bottom = 4.dp)) }
                 items(active, key = { it.id }) { place ->
@@ -1322,11 +1386,6 @@ class MainActivity : ComponentActivity() {
         val s = repo.settings
         var notify by remember { mutableStateOf(s.notifyTime) }
         var hourly by remember { mutableStateOf(s.hourlyRepeat) }
-        var canNotify by remember { mutableStateOf(Alarms.canNotify(this)) }
-        val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-            canNotify = it
-        }
-
         fun pick(initial: LocalTime, onPick: (LocalTime) -> Unit) {
             TimePickerDialog(this, { _, h, m -> onPick(LocalTime.of(h, m)) }, initial.hour, initial.minute, false).show()
         }
@@ -1337,15 +1396,7 @@ class MainActivity : ComponentActivity() {
                 .verticalScroll(rememberScrollState())
                 .padding(start = Dim.Screen, end = Dim.Screen, top = 8.dp, bottom = 24.dp),
         ) {
-            if (!canNotify && Build.VERSION.SDK_INT >= 33) {
-                Notice(
-                    "알림 권한이 꺼져 있어 출석 알림을 보낼 수 없어요.",
-                    modifier = Modifier.padding(bottom = 16.dp),
-                    accent = Ink.Red,
-                ) {
-                    PrimaryButton("알림 허용", onClick = { permission.launch(android.Manifest.permission.POST_NOTIFICATIONS) })
-                }
-            }
+            AlertSetup(Modifier.padding(bottom = 16.dp))
             // notify·hourly가 바뀌면 다시 그려지면서 다음 알림도 다시 계산된다.
             val next = remember(notify, hourly) { Alarms.nextAlarm(this@MainActivity) }
             Text("다음 알림", color = Ink.Sub, modifier = Modifier.padding(top = 4.dp))

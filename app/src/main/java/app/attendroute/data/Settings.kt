@@ -38,7 +38,13 @@ class Settings(context: Context) {
         set(value) = prefs.edit().putString(KEY_PENDING_PKG, value)
             .putLong(KEY_PENDING_AT, if (value == null) 0 else System.currentTimeMillis()).apply()
 
+    /** 알림 권한을 자동으로 물어본 횟수. 안드로이드는 두 번 거절하면 더 묻지 않으므로 그 뒤에는 설정 화면으로 보낸다. */
+    var notifyAsks: Int
+        get() = prefs.getInt(KEY_NOTIFY_ASKS, 0)
+        set(value) = prefs.edit().putInt(KEY_NOTIFY_ASKS, value).apply()
+
     private companion object {
+        const val KEY_NOTIFY_ASKS = "notify_asks"
         const val KEY_PENDING_PKG = "pending_pkg"
         const val KEY_PENDING_AT = "pending_at"
         const val KEY_NOTIFY = "notify_time"

@@ -108,10 +108,19 @@ object Alarms {
         )
     }
 
-    fun canNotify(context: Context): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) ==
+    /**
+     * 알림이 실제로 화면에 나올 수 있는지. 권한(안드로이드 13+)뿐 아니라 앱 알림을 통째로 껐거나
+     * 출석 알림 채널을 꺼 둔 경우도 본다(2026-12-15 사용자: 알림창이 안 뜸).
+     */
+    fun canNotify(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
+        ) return false
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+        val channel = context.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL_ID)
+        return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
+    }
 
     /** 오늘 남은 곳을 알린다. 권한이 없으면 아무것도 하지 않는다. */
     fun postReminder(context: Context, remaining: Int, again: Boolean) {
