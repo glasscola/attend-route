@@ -6,7 +6,7 @@
 
 ## 현재 상태 (2026-12-15 기준 · 세션마다 이 절을 고쳐 쓴다)
 
-- **버전** 0.1.0(versionCode 1) 개발 중, 미출시. 브랜치 `ui-redesign`. 원격보다 1커밋 앞섬(`c379968` 미푸시). 2026-12-15 변경은 미커밋.
+- **버전** 0.1.0(versionCode 1) 개발 중, 미출시. 브랜치 `ui-redesign`, 원격과 같음(2026-12-15 `278f724`까지 푸시, 공개 저장소라 기기 일련번호·키 위치는 비공개 기록에만). main 병합 전.
 - **서명** 출시 빌드는 환경 변수 `ATTENDROUTE_KEYSTORE`·`ATTENDROUTE_KEY_PASSWORD`가 있으면 정식 키(별칭 `attendroute`), 없으면 디버그 키로 서명한다. 정식 키는 2026-12-15 생성(저장소 밖 로컬 키 보관 폴더, 인증서 SHA-256 `8f05d061…020519`). 정식 키 빌드 스크립트와 비밀번호 보관 방법은 키 보관 폴더의 README와 옵시디언 인수인계에만 적는다(공개 저장소). 평소 실기기 시험은 디버그 키 빌드(정식 키 APK는 설치된 시험 앱을 덮어쓸 수 없음).
 - **시험 기기** 노트9(Android 10, 실사용 데이터 있음: 갤럭시 스토어·원스토어·알리 3곳) · 에뮬레이터 `attendroute_api35`(Android 15, 루트 가능, 가상 데이터).
 
@@ -308,7 +308,7 @@ git: 2026-12-13 저장소 생성, `main` 첫 커밋 `174a001`을 GitHub `glassco
 
 **③ 바뀐 파일** · `app/src/main/java/app/attendroute/MainActivity.kt`, `logic/Rules.kt`, `app/src/test/java/app/attendroute/RulesTest.kt`, `app/build.gradle.kts`, 이 인수인계, 캡처 `docs/screenshots/0.1.0-dev/2026-12-15-1/`.
 
-**④ 버전·배포** · 0.1.0(1) 그대로, 브랜치 `ui-redesign`, 미커밋·미푸시. 노트9와 에뮬레이터에 디버그 키 출시 빌드 설치.
+**④ 버전·배포** · 0.1.0(1) 그대로, 브랜치 `ui-redesign`, 커밋 `278f724`로 푸시(보안 점검: 비밀번호·로컬 경로·기기 일련번호 제외, 캡처 10장 개인정보 없음 확인). 노트9와 에뮬레이터에 디버그 키 출시 빌드 설치.
 
 **⑤ 시험**
 - 단위 시험 20개 통과(Rules 12 + Catalog 8, 새 시험 `launchRequestHandledOnlyOnFreshStart`). 출시 빌드 서명 확인: 환경 변수 없으면 `CN=Android Debug`.
