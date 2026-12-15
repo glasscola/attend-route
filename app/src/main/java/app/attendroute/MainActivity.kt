@@ -4,7 +4,11 @@ import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.app.PendingIntent
 import android.os.Build
+import android.widget.RemoteViews
+import androidx.browser.customtabs.CustomTabsClient
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
@@ -340,15 +344,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** '사이트 열기': 출석 루트 안 브라우저로 열고, 위의 [등록]을 누르면 지금 화면을 등록한다. */
-    private fun openWebForRegister(input: String) {
-        val url = Rules.webTarget(input) ?: return
+    /**
+     * '사이트 열기': 크롬 탭(없으면 기본 브라우저 탭)을 구글 첫 화면으로 열고 아래 막대에 둥근 [등록]을 단다
+     * (2026-12-15 사용자: 크롬이 열리고 알아서 들어가 [등록]). 누르면 브라우저가 지금 주소를 data로 넘겨준다.
+     * 크롬 앱 자체에는 다른 앱이 버튼을 달 수 없어서 크롬 탭(Custom Tab)으로 연다.
+     */
+    private fun openWebForRegister() {
         repo.settings.pendingPkg = null
-        startActivity(WebActivity.intent(this, url, register = true))
-        Toast.makeText(this, "출석 화면까지 들어가서 위의 [등록]을 누르세요", Toast.LENGTH_LONG).show()
+        val browser = CustomTabsClient.getPackageName(this, listOf(CHROME), true)
+            ?: CustomTabsClient.getPackageName(this, null)
+        val back = Intent(this, MainActivity::class.java).setAction(ACTION_REGISTER_URL)
+        val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+        val pending = PendingIntent.getActivity(this, REQ_REGISTER_URL, back, PendingIntent.FLAG_UPDATE_CURRENT or mutable)
+        val bar = RemoteViews(packageName, R.layout.ct_register_bar)
+        val tab = CustomTabsIntent.Builder()
+            .setShowTitle(true)
+            .setSecondaryToolbarViews(bar, intArrayOf(R.id.ct_register), pending)
+            .build()
+        if (browser != null) tab.intent.setPackage(browser)
+        try {
+            tab.launchUrl(this, Uri.parse(START_PAGE))
+            Toast.makeText(this, "출석 화면까지 들어가서 아래 [등록]을 누르세요", Toast.LENGTH_LONG).show()
+        } catch (_: android.content.ActivityNotFoundException) {
+            Toast.makeText(this, "브라우저를 찾지 못했어요.", Toast.LENGTH_SHORT).show()
+        }
     }
 
-    /** 앱 안 브라우저의 [등록]: 지금 주소와 제목을 등록한다. */
+    /** 브라우저 탭의 [등록]: 브라우저가 넘겨준 지금 주소를 등록한다(제목은 오지 않아 사이트 이름, 등록 창에서 고칠 수 있음). */
     private fun registerFromWeb(intent: Intent) {
         val url = intent.dataString?.let { Rules.normalizeUrl(it) } ?: return
         val rawTitle = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim()
@@ -478,9 +500,7 @@ class MainActivity : ComponentActivity() {
         val auto by autoNext.collectAsState()
         var editing by remember { mutableStateOf<Draft?>(null) }
         var adding by remember { mutableStateOf(false) }
-        var grid by remember { mutableStateOf<GridMode?>(null) }
-        var homeAdded by remember { mutableStateOf<Place?>(null) }
-        var webAsk by remember { mutableStateOf(false) }
+        var grid by remember { mutableStateOf(false) }
 
         Scaffold(
             containerColor = Ink.White,
@@ -500,35 +520,16 @@ class MainActivity : ComponentActivity() {
         if (adding) {
             AddGuideDialog(
                 places = places,
-                onPickApp = { adding = false; grid = GridMode.OPEN },
-                onBrowser = { adding = false; webAsk = true },
-                onNoShare = { adding = false; grid = GridMode.HOME },
-                onManual = { adding = false; editing = Draft() },
+                onPickApp = { adding = false; grid = true },
+                onBrowser = { adding = false; openWebForRegister() },
                 onDismiss = { adding = false },
             )
         }
-        grid?.let { mode ->
-            AppGrid(mode, onDismiss = { grid = null }) { pkg, label ->
-                grid = null
-                if (mode == GridMode.OPEN) {
-                    openForRegister(pkg)
-                } else {
-                    lifecycleScope.launch {
-                        val (p, isNew) = repo.registerAppHome(pkg, label, "")
-                        if (isNew) {
-                            homeAdded = p
-                        } else {
-                            Toast.makeText(this@MainActivity, "이미 등록된 앱이에요: ${p.name}", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
+        if (grid) {
+            AppGrid(onDismiss = { grid = false }) { pkg, _ ->
+                grid = false
+                openForRegister(pkg)
             }
-        }
-        if (webAsk) {
-            WebOpenDialog(
-                onOpen = { webAsk = false; openWebForRegister(it) },
-                onDismiss = { webAsk = false },
-            )
         }
         val askOverlay by overlayAsk.collectAsState()
         askOverlay?.let { pkg ->
@@ -565,23 +566,6 @@ class MainActivity : ComponentActivity() {
             ) {
                 Text("공유 버튼이 없는 앱에서도 등록할 수 있게, 앱 위에 둥근 [등록] 버튼을 띄워요.")
                 Text("‘출석 루트’의 ‘다른 앱 위에 표시’를 켜고 뒤로 돌아오세요.", color = Ink.Sub)
-            }
-        }
-        homeAdded?.let { p ->
-            AppDialog(
-                title = "등록했어요",
-                titleIcon = LineIcons.CheckCircle,
-                onDismiss = { homeAdded = null },
-                actions = {
-                    DialogActions {
-                        TextAction("메모 남기기", onClick = { homeAdded = null; editing = Draft.of(p) })
-                        PrimaryButton("확인", onClick = { homeAdded = null })
-                    }
-                },
-            ) {
-                Text(shownName(p), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text("앱 첫 화면이 열려요. 출석 메뉴는 직접 눌러 주세요.")
-                SubText("나중에 출석 화면에서 공유하면 그 화면이 바로 열리게 바꿀 수 있어요.")
             }
         }
         outcome?.let { o -> ShareOutcomeDialog(o, onRename = { editing = Draft.of(it) }) }
@@ -1062,16 +1046,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    enum class GridMode { OPEN, HOME }
-
-    /** [＋ 출석 화면 추가]: 출석체크 화면까지 가서 공유하는 방법을 안내한다. */
+    /** [＋ 출석 화면 추가]: 두 줄 안내와 [앱 고르기]·[사이트 열기](2026-12-15 사용자: 짧게, 버튼 둘만). */
     @Composable
     private fun AddGuideDialog(
         places: List<Place>,
         onPickApp: () -> Unit,
         onBrowser: () -> Unit,
-        onNoShare: () -> Unit,
-        onManual: () -> Unit,
         onDismiss: () -> Unit,
     ) {
         AppDialog(
@@ -1079,90 +1059,33 @@ class MainActivity : ComponentActivity() {
             onDismiss = onDismiss,
             actions = { DialogActions { TextAction("닫기", onClick = onDismiss, color = Ink.Navy) } },
         ) {
-            listOf(
-                "출석할 앱이나 사이트를 열고 출석 화면까지 들어가세요.",
-                "공유를 누르세요.",
-                "목록에서 ‘출석 루트에 등록’을 누르세요.",
-            ).forEachIndexed { i, s ->
-                Row {
-                    Text("${i + 1}.", modifier = Modifier.width(24.dp))
-                    Text(s)
-                }
+            Row {
+                Text("1.", modifier = Modifier.width(24.dp))
+                Text("출석할 앱이나 사이트에서 출석 화면까지 들어가세요.")
             }
-            // 공유가 어디 있는지 몰라 등록을 못 했다(2026-12-15 사용자). 브라우저별 위치를 적는다.
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(Dim.Radius))
-                    .background(Ink.Divider.copy(alpha = 0.6f))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text("공유 버튼 위치", fontWeight = FontWeight.SemiBold)
-                SubText("삼성 인터넷: 아래 오른쪽 [≡ 도구] → [공유]")
-                SubText("Chrome: 위 오른쪽 [⋮] → [공유]")
-                SubText("앱: 화면 안의 공유 아이콘, 없으면 [⋮]·[더보기] → [공유]")
+            Row {
+                Text("2.", modifier = Modifier.width(24.dp))
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            LineIcons.Share, contentDescription = "공유 아이콘", tint = Ink.Blue,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(" 공유 → ‘출석 루트에 등록’")
+                    }
+                    SubText("안 보이면 ⋮ 메뉴 안에 있어요.")
+                }
             }
             Spacer(Modifier.height(4.dp))
             PrimaryButton("앱 고르기", onClick = onPickApp, modifier = Modifier.fillMaxWidth())
             SecondaryButton("사이트 열기", onClick = onBrowser, modifier = Modifier.fillMaxWidth())
-            SubText("이 두 버튼으로 열면 화면에 [등록] 버튼이 떠서 공유 없이 바로 등록돼요.")
-            Spacer(Modifier.height(4.dp))
-            Line()
-            GuideLink("앱 첫 화면으로 등록", "공유 버튼이 없을 때", onNoShare)
-            Line()
-            GuideLink("주소 직접 입력", null, onManual)
-            Line()
-        }
-    }
-
-    /** '사이트 열기': 주소나 검색어를 받아 [등록] 버튼이 달린 브라우저 탭으로 연다. */
-    @Composable
-    private fun WebOpenDialog(onOpen: (String) -> Unit, onDismiss: () -> Unit) {
-        var text by remember { mutableStateOf("") }
-        val ok = text.isNotBlank()
-        AppDialog(
-            title = "사이트 열기",
-            onDismiss = onDismiss,
-            actions = {
-                DialogActions {
-                    TextAction("취소", onClick = onDismiss, color = Ink.Navy)
-                    TextAction("열기", onClick = { if (ok) onOpen(text) })
-                }
-            },
-        ) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                label = { Text("사이트 주소나 검색어") },
-                placeholder = { Text("예: example.org, 쇼핑몰 출석체크") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, keyboardType = KeyboardType.Uri),
-                keyboardActions = KeyboardActions(onGo = { if (ok) onOpen(text) }),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            SubText("출석 루트 안에서 열려요. 출석 화면까지 들어간 뒤 위의 [등록]을 누르세요. 로그인은 처음 한 번만 하면 돼요.")
-        }
-    }
-
-    @Composable
-    private fun GuideLink(title: String, sub: String?, onClick: () -> Unit) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = Dim.Touch)
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(vertical = 6.dp, horizontal = 4.dp),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(title, color = Ink.Blue, fontWeight = FontWeight.SemiBold)
-            if (sub != null) SubText(sub)
+            SubText("두 버튼으로 열면 화면에 [등록] 버튼이 떠서 공유 없이도 등록돼요.")
         }
     }
 
     /** 앱 아이콘 격자. 한 번 누르면 고른다. */
     @Composable
-    private fun AppGrid(mode: GridMode, onDismiss: () -> Unit, onPick: (String, String) -> Unit) {
+    private fun AppGrid(onDismiss: () -> Unit, onPick: (String, String) -> Unit) {
         val apps = remember {
             val pm = packageManager
             pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
@@ -1174,15 +1097,12 @@ class MainActivity : ComponentActivity() {
         var query by remember { mutableStateOf("") }
         val shown = remember(query, apps) { apps.filter { Rules.matchesApp(it.second, it.first.activityInfo.packageName, query) } }
         AppDialog(
-            title = if (mode == GridMode.OPEN) "어느 앱에서 출석하세요?" else "첫 화면을 열 앱",
+            title = "어느 앱에서 출석하세요?",
             onDismiss = onDismiss,
             scroll = false,
             actions = { DialogActions { TextAction("닫기", onClick = onDismiss, color = Ink.Navy) } },
         ) {
-            SubText(
-                if (mode == GridMode.OPEN) "앱이 열리면 출석 화면까지 들어가서 화면의 [등록]이나 공유 → 출석 루트를 누르세요."
-                else "누르면 바로 등록돼요. 매일 그 앱의 첫 화면이 열려요.",
-            )
+            SubText("앱이 열리면 출석 화면까지 들어가서 공유 → 출석 루트, 공유가 없으면 화면의 [등록]을 누르세요.")
             AppSearchField(query) { query = it }
             if (shown.isEmpty()) SubText("‘$query’ 앱을 찾지 못했어요.")
             LazyVerticalGrid(GridCells.Fixed(4), modifier = Modifier.heightIn(max = 420.dp)) {
@@ -1481,8 +1401,11 @@ class MainActivity : ComponentActivity() {
         private const val KEY_TAB = "tab"
         /** 앱 아이콘 메뉴의 '출석 루트에 등록': 장소 탭을 연다. */
         const val ACTION_PLACES = "app.attendroute.action.PLACES"
-        /** 앱 안 브라우저의 [등록] 버튼. 지금 주소를 data, 제목을 EXTRA_SUBJECT로 보낸다. */
+        /** 브라우저 탭의 [등록] 버튼. 브라우저가 지금 주소를 data로 채워 보낸다. */
         const val ACTION_REGISTER_URL = "app.attendroute.action.REGISTER_URL"
+        private const val REQ_REGISTER_URL = 41
+        private const val CHROME = "com.android.chrome"
+        private const val START_PAGE = "https://www.google.com"
 
         /** 하단 탭: 오늘·장소·설정. */
         private val TABS = listOf(

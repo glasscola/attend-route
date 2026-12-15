@@ -30,6 +30,12 @@ object LineIcons {
     val ArrowUp: ImageVector = line("ArrowUp", "M12 19V5 M6 11l6-6l6 6")
     val ArrowDown: ImageVector = line("ArrowDown", "M12 5v14 M6 13l6 6l6-6")
     val Plus: ImageVector = line("Plus", "M12 5v14 M5 12h14")
+    /** Android 공유 아이콘(점 세 개를 이은 모양). 등록 안내에 쓴다. */
+    val Share: ImageVector = line(
+        "Share",
+        "M21 5a3 3 0 1 1 -6 0a3 3 0 1 1 6 0z M9 12a3 3 0 1 1 -6 0a3 3 0 1 1 6 0z " +
+            "M21 19a3 3 0 1 1 -6 0a3 3 0 1 1 6 0z M8.7 10.6l6.6-3.9 M8.7 13.4l6.6 3.9",
+    )
     val Pause: ImageVector = line("Pause", "M9 6v12 M15 6v12", width = 3f)
     val CheckCircle: ImageVector = line("CheckCircle", "M21 12a9 9 0 1 1 -18 0a9 9 0 1 1 18 0z M8 12.5l3 3l5-6")
 

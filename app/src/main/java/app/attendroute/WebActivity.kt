@@ -18,7 +18,6 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -38,8 +37,8 @@ import app.attendroute.ui.Ink
  * 삼성 인터넷·Chrome 탭은 지금 주소를 알려 주지 않아 로그인 뒤 자동 이동을 할 수 없어서, 사이트는 여기서 연다.
  * 로그인 정보(쿠키)는 이 화면에 따로 남는다(처음 한 번 로그인하면 계속 유지).
  *
- * - 출석 모드: 로그인 화면(주소 또는 보이는 비밀번호 칸)을 지나 다른 화면에 오면 등록한 출석 화면으로 보낸다.
- * - 등록 모드: 위의 [등록]을 누르면 지금 주소와 제목을 출석 루트에 넘긴다.
+ * 로그인 화면(주소 또는 보이는 비밀번호 칸)을 지나 다른 화면에 오면 등록한 출석 화면으로 보낸다.
+ * 등록은 '사이트 열기'의 크롬 탭 [등록]이나 공유로 한다.
  */
 class WebActivity : ComponentActivity() {
     private var web: WebView? = null
@@ -47,7 +46,6 @@ class WebActivity : ComponentActivity() {
     private lateinit var hint: TextView
     private lateinit var progress: ProgressBar
     private var target = ""
-    private var registerMode = false
     private var loginSeen = false
     private var moves = 0
 
@@ -61,7 +59,6 @@ class WebActivity : ComponentActivity() {
         val start = intent.getStringExtra(EXTRA_URL)
         if (start == null) { finish(); return }
         target = start
-        registerMode = intent.getBooleanExtra(EXTRA_REGISTER, false)
 
         val view = try {
             WebView(this)
@@ -133,7 +130,7 @@ class WebActivity : ComponentActivity() {
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
-            if (url == null || registerMode) return
+            if (url == null) return
             view.evaluateJavascript(PASSWORD_VISIBLE) { result ->
                 val isLogin = result == "true" || Rules.isLoginUrl(url)
                 val (seen, move) = Rules.afterPage(loginSeen, isLogin, url, target, moves)
@@ -173,18 +170,6 @@ class WebActivity : ComponentActivity() {
         }
     }
 
-    private fun register() {
-        val v = web ?: return
-        val url = v.url ?: return
-        startActivity(
-            Intent(this, MainActivity::class.java)
-                .setAction(MainActivity.ACTION_REGISTER_URL)
-                .setData(Uri.parse(url))
-                .putExtra(Intent.EXTRA_SUBJECT, v.title),
-        )
-        finish()
-    }
-
     private fun layout(view: WebView): View {
         val navy = Ink.Navy.toArgb()
         val bar = LinearLayout(this).apply {
@@ -210,14 +195,7 @@ class WebActivity : ComponentActivity() {
             ellipsize = TextUtils.TruncateAt.END
         }
         bar.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        if (registerMode) {
-            val reg = ImageView(this).apply {
-                setImageResource(R.drawable.register_bubble)
-                contentDescription = "지금 화면을 출석 루트에 등록"
-                setOnClickListener { register() }
-            }
-            bar.addView(reg, LinearLayout.LayoutParams(dp(48), dp(48)))
-        } else {
+        run {
             val again = TextView(this).apply {
                 text = "출석 화면"
                 setTextColor(Ink.Blue.toArgb())
@@ -263,16 +241,13 @@ class WebActivity : ComponentActivity() {
 
     companion object {
         private const val EXTRA_URL = "app.attendroute.web.URL"
-        private const val EXTRA_REGISTER = "app.attendroute.web.REGISTER"
 
         /** 화면에 보이는 비밀번호 칸이 있으면 로그인 화면으로 본다. */
         private const val PASSWORD_VISIBLE =
             "(function(){var a=document.querySelectorAll('input[type=password]');" +
                 "for(var i=0;i<a.length;i++){if(a[i].offsetParent!==null)return true;}return false;})()"
 
-        fun intent(context: Context, url: String, register: Boolean = false): Intent =
-            Intent(context, WebActivity::class.java)
-                .putExtra(EXTRA_URL, url)
-                .putExtra(EXTRA_REGISTER, register)
+        fun intent(context: Context, url: String): Intent =
+            Intent(context, WebActivity::class.java).putExtra(EXTRA_URL, url)
     }
 }

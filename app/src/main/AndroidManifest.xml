@@ -22,6 +22,10 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
         </intent>
+        <!-- '사이트 열기': 아래 [등록] 버튼을 달 수 있는 브라우저 탭(Custom Tabs, 크롬 우선)을 찾는다. -->
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
     </queries>
 
     <application
