@@ -754,3 +754,10 @@ git: 2026-12-13 저장소 생성, `main` 첫 커밋 `174a001`을 GitHub `glassco
 ⑧ 캡처: docs/screenshots/V6/2026-12-15-1/
 
 <img src="docs/screenshots/V6/2026-12-15-1/01-알림-팝업.png" width="180"> <img src="docs/screenshots/V6/2026-12-15-1/02-설정-진동.png" width="180"> <img src="docs/screenshots/V6/2026-12-15-1/03-오늘.png" width="180"> <img src="docs/screenshots/V6/2026-12-15-1/04-알림-꺼짐-안내.png" width="180">
+
+### 추가(같은 날) · V6 main 반영·GitHub 릴리스
+
+- `ui-redesign`을 `main`에 그대로 이어 붙임(fast-forward, 32커밋, main = 6579036).
+- GitHub 릴리스 `V6` 생성: https://github.com/glasscola/attend-route/releases/tag/V6 · 첨부 `AttendRoute-V6.apk`(정식 키, 1,298,657바이트).
+- 배포 전 점검: 커밋 작성자 메일 34개 모두 GitHub noreply, 릴리스 설명에 개인정보 없음, 캡처는 에뮬레이터 기본 화면·시험 사이트만.
+- 블로그용 사용 설명서는 다른 채팅에서 작성 예정(원본: README.md, 캡처 docs/screenshots/V4·V6).
