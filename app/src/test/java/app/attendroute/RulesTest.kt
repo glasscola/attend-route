@@ -174,4 +174,18 @@ class RulesTest {
         assertEquals("오후 12:30", Rules.ampm(LocalTime.of(12, 30)))
         assertEquals("오전 7:45", Rules.ampm(LocalTime.of(7, 45)))
     }
+
+    @Test fun looseCharactersAreEscapedNotRejected() {
+        // 크롬이 그대로 넘겨주는 문자(2026-12-15: 크롬 [등록]이 아무 반응 없이 끝남)
+        assertEquals("https://m.example.org/event?a=1%7C2", Rules.normalizeUrl("https://m.example.org/event?a=1|2"))
+        assertEquals("https://m.example.org/a?x=%7B1%7D", Rules.normalizeUrl("https://m.example.org/a?x={1}"))
+        assertEquals("https://m.example.org/a?q=50%25", Rules.normalizeUrl("https://m.example.org/a?q=50%"))
+        // 이미 %표기된 것과 한글은 그대로
+        assertEquals("https://m.example.org/a?x=%7C", Rules.normalizeUrl("https://m.example.org/a?x=%7C"))
+        assertEquals("https://m.example.org/출석", Rules.normalizeUrl("https://m.example.org/출석"))
+        assertEquals("https://example.org", Rules.normalizeUrl("example.org"))
+        // 여전히 틀린 주소는 거부
+        assertNull(Rules.normalizeUrl("https://a b.org"))
+        assertNull(Rules.normalizeUrl("https://localhost/x"))
+    }
 }

@@ -372,7 +372,12 @@ class MainActivity : ComponentActivity() {
 
     /** 브라우저 탭의 [등록]: 브라우저가 넘겨준 지금 주소를 등록한다(제목은 오지 않아 사이트 이름, 등록 창에서 고칠 수 있음). */
     private fun registerFromWeb(intent: Intent) {
-        val url = intent.dataString?.let { Rules.normalizeUrl(it) } ?: return
+        val url = intent.dataString?.let { Rules.normalizeUrl(it) }
+        if (url == null) {
+            // 예전에는 아무 안내 없이 끝나서 버튼이 안 눌린 것처럼 보였다(2026-12-15 사용자).
+            Toast.makeText(this, "이 화면 주소는 등록할 수 없어요. 출석 화면에서 공유 → 출석 루트로 시도해 보세요.", Toast.LENGTH_LONG).show()
+            return
+        }
         val rawTitle = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim()
         val fromError = Rules.isErrorTitle(rawTitle)
         val name = rawTitle

@@ -206,13 +206,38 @@ object Rules {
         } else {
             "https://$trimmed"
         }
-        val uri = runCatching { java.net.URI(withScheme) }.getOrNull() ?: return null
+        val fixed = escapeLoose(withScheme)
+        val uri = runCatching { java.net.URI(fixed) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase() ?: return null
         if (scheme != "http" && scheme != "https") return null
         val host = uri.host ?: return null
         if (!host.contains('.')) return null
-        return withScheme
+        return fixed
     }
+
+    private const val LOOSE_CHARS = "|{}^`\\\"<>[]"
+
+    /**
+     * 브라우저가 그대로 넘겨주는 | { } ^ 같은 문자를 %표기로 바꾼다. 주소 검사(java.net.URI)가 이런 문자를 거부해
+     * 크롬 [등록]이 아무 반응 없이 끝났다(2026-12-15 사용자). 여는 화면은 같다. 주소(호스트) 부분은 건드리지 않는다.
+     */
+    fun escapeLoose(url: String): String {
+        val start = url.indexOf("://").let { if (it < 0) 0 else url.indexOf('/', it + 3).let { p -> if (p < 0) url.length else p } }
+        val sb = StringBuilder(url.substring(0, start))
+        var i = start
+        while (i < url.length) {
+            val c = url[i]
+            when {
+                c in LOOSE_CHARS -> sb.append('%').append("%02X".format(c.code))
+                c == '%' && !(i + 2 < url.length && url[i + 1].isHex() && url[i + 2].isHex()) -> sb.append("%25")
+                else -> sb.append(c)
+            }
+            i++
+        }
+        return sb.toString()
+    }
+
+    private fun Char.isHex() = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
 
     private val appLink = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://\\S+$")
 
