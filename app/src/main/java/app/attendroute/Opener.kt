@@ -4,9 +4,12 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.browser.customtabs.CustomTabsIntent
 import app.attendroute.data.Place
+import app.attendroute.logic.Rules
 
 /**
  * 출석 화면을 연다.
@@ -20,6 +23,19 @@ object Opener {
     private fun newTask(context: Context) = if (context is Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK
 
     enum class How { TARGET_APP, NATIVE_APP, CUSTOM_TAB, FAILED }
+
+    private fun nativeApp(context: Context, uri: Uri): String? {
+        val pm = context.packageManager
+        val browsers = pm.queryIntentActivities(
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE),
+            PackageManager.MATCH_ALL,
+        ).map { it.activityInfo.packageName }.toSet()
+        val handlers = pm.queryIntentActivities(
+            Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE),
+            PackageManager.MATCH_ALL,
+        ).map { it.activityInfo.packageName }.toSet()
+        return Rules.soleNativeApp(handlers, browsers, context.packageName)
+    }
 
     fun open(context: Context, place: Place): How {
         if (place.url.isBlank()) {
@@ -39,17 +55,33 @@ object Opener {
                 // 앱이 없으면 아래 방식으로 넘어간다.
             }
         }
-        try {
-            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                addCategory(Intent.CATEGORY_BROWSABLE)
-                flags = newTask(context) or
-                    Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER or
-                    Intent.FLAG_ACTIVITY_REQUIRE_DEFAULT
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                    flags = newTask(context) or
+                        Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER or
+                        Intent.FLAG_ACTIVITY_REQUIRE_DEFAULT
+                }
+                context.startActivity(intent)
+                return How.NATIVE_APP
+            } catch (_: ActivityNotFoundException) {
+                // 브라우저만 받을 수 있는 주소.
             }
-            context.startActivity(intent)
-            return How.NATIVE_APP
-        } catch (_: ActivityNotFoundException) {
-            // 브라우저만 받을 수 있는 주소.
+        } else {
+            // Android 10 이하는 위 플래그가 없어 브라우저까지 잡혀 "연결 프로그램" 창이 떴다(2026-12-15 노트9).
+            // 이 주소를 받는 앱 중 브라우저가 아닌 앱이 하나뿐일 때만 그 앱으로 연다.
+            nativeApp(context, uri)?.let { pkg ->
+                try {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+                            .setPackage(pkg).addFlags(newTask(context)),
+                    )
+                    return How.NATIVE_APP
+                } catch (_: ActivityNotFoundException) {
+                    // 아래 브라우저 탭으로.
+                }
+            }
         }
         // 공유해 준 브라우저가 있으면 그 브라우저 탭으로(로그인이 그 브라우저에 있다). 지워졌으면 기본 브라우저.
         place.browserPackage?.let { browser ->

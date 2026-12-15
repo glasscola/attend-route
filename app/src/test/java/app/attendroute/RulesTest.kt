@@ -102,4 +102,15 @@ class RulesTest {
         assertFalse(Rules.isErrorTitle(null))
         assertFalse(Rules.isErrorTitle(" "))
     }
+
+    @Test fun soleNativeAppSkipsBrowsers() {
+        val browsers = setOf("com.android.chrome", "com.sec.android.app.sbrowser")
+        assertEquals(null, Rules.soleNativeApp(browsers, browsers, "app.attendroute.mobile"))
+        assertEquals(
+            "com.google.android.youtube",
+            Rules.soleNativeApp(browsers + "com.google.android.youtube", browsers, "app.attendroute.mobile"),
+        )
+        assertEquals(null, Rules.soleNativeApp(setOf("a.one", "a.two"), browsers, "app.attendroute.mobile"))
+        assertEquals(null, Rules.soleNativeApp(setOf("app.attendroute.mobile"), browsers, "app.attendroute.mobile"))
+    }
 }

@@ -91,6 +91,13 @@ object Rules {
         "페이지를 표시할 수 없", "오프라인 상태",
     )
 
+    /**
+     * 주소를 받는 앱([handlers]) 중 브라우저가 아닌 앱이 하나뿐이면 그 앱. 없거나 여럿이면 null(브라우저 탭으로 연다).
+     * Android 10 이하에서 REQUIRE_NON_BROWSER 대신 쓴다.
+     */
+    fun soleNativeApp(handlers: Set<String>, browsers: Set<String>, self: String): String? =
+        (handlers - browsers - self).singleOrNull()
+
     /** 주소의 사이트 이름(www. 뺌, 소문자). 주소가 아니면 null. */
     fun hostOf(url: String): String? =
         runCatching { java.net.URI(url).host }.getOrNull()?.lowercase()?.removePrefix("www.")

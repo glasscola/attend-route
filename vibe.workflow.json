@@ -3,15 +3,15 @@
     "cmd.exe",
     "/d",
     "/c",
-    "gradlew.bat",
-    "assembleDebug"
+    "scripts\\vm-gradle.cmd",
+    ":app:assembleRelease"
   ],
   "test": [
     "cmd.exe",
     "/d",
     "/c",
-    "gradlew.bat",
-    "testDebugUnitTest"
+    "scripts\\vm-gradle.cmd",
+    ":app:testDebugUnitTest"
   ],
   "prerequisites": [
     "local.properties"
