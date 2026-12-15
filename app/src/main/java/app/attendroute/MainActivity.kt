@@ -1386,6 +1386,7 @@ class MainActivity : ComponentActivity() {
         val s = repo.settings
         var notify by remember { mutableStateOf(s.notifyTime) }
         var hourly by remember { mutableStateOf(s.hourlyRepeat) }
+        var vibrate by remember { mutableStateOf(s.vibrate) }
         fun pick(initial: LocalTime, onPick: (LocalTime) -> Unit) {
             TimePickerDialog(this, { _, h, m -> onPick(LocalTime.of(h, m)) }, initial.hour, initial.minute, false).show()
         }
@@ -1429,12 +1430,14 @@ class MainActivity : ComponentActivity() {
                 Alarms.scheduleAll(this@MainActivity)
             }
             Line()
-            SubText("출석 루트 ${versionName()}", Modifier.padding(top = 16.dp))
+            SwitchRow("진동", if (vibrate) "알림이 올 때 짧게 한 번" else "끔 · 알림만 위에 떠요", vibrate) { on ->
+                vibrate = on
+                s.vibrate = on
+                refreshAlertState()
+            }
+            Line()
         }
     }
-
-    private fun versionName(): String =
-        runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
 
     /** 21 → "오후 9시". */
     private fun hourLabel(h: Int) = Rules.ampm(LocalTime.of(h, 0)).removeSuffix(":00") + "시"

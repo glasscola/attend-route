@@ -38,6 +38,11 @@ class Settings(context: Context) {
         set(value) = prefs.edit().putString(KEY_PENDING_PKG, value)
             .putLong(KEY_PENDING_AT, if (value == null) 0 else System.currentTimeMillis()).apply()
 
+    /** 알림이 올 때 진동 한 번. 기본 켬(2026-12-15 사용자: 설정에서 켜고 끔). */
+    var vibrate: Boolean
+        get() = prefs.getBoolean(KEY_VIBRATE, true)
+        set(value) = prefs.edit().putBoolean(KEY_VIBRATE, value).apply()
+
     /** 알림 권한을 자동으로 물어본 횟수. 안드로이드는 두 번 거절하면 더 묻지 않으므로 그 뒤에는 설정 화면으로 보낸다. */
     var notifyAsks: Int
         get() = prefs.getInt(KEY_NOTIFY_ASKS, 0)
@@ -45,6 +50,7 @@ class Settings(context: Context) {
 
     private companion object {
         const val KEY_NOTIFY_ASKS = "notify_asks"
+        const val KEY_VIBRATE = "vibrate"
         const val KEY_PENDING_PKG = "pending_pkg"
         const val KEY_PENDING_AT = "pending_at"
         const val KEY_NOTIFY = "notify_time"

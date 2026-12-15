@@ -5,7 +5,10 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- 정한 시각 정각에 알림. 안드로이드 13+는 USE_EXACT_ALARM(설치하면 바로 허용), 12는 SCHEDULE_EXACT_ALARM.
+         안드로이드 14부터 SCHEDULE_EXACT_ALARM이 기본 꺼짐이라 최대 10분·절전 중엔 더 늦게 울렸다(2026-12-15 사용자). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 출석 루트 안 브라우저(WebActivity)가 사이트를 연다. -->
     <uses-permission android:name="android.permission.INTERNET" />

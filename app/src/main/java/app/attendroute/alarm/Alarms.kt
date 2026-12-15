@@ -28,8 +28,12 @@ object Alarms {
     const val KIND_MAIN = 1
     const val KIND_REMIND = 2
     const val EXTRA_KIND = "kind"
-    /** 진동 한 번·소리 없음 채널. 채널 소리는 만든 뒤 바꿀 수 없어 새 ID로 만들고 옛 채널은 지운다. */
+    /**
+     * 보통 앱 알림처럼 위에 작게 뜨고 소리는 없다(2026-12-15 사용자). 진동은 설정의 스위치로 고른다.
+     * 채널의 진동·소리는 만든 뒤 앱이 바꿀 수 없어서 진동 있음/없음 두 채널을 두고 골라 쓴다.
+     */
     const val CHANNEL_ID = "daily_attend_vibrate"
+    const val CHANNEL_QUIET = "daily_attend_quiet"
     private const val OLD_CHANNEL_ID = "daily_attend"
     private val VIBRATE_ONCE = longArrayOf(0, 300)
     const val NOTIFICATION_ID = 100
@@ -77,8 +81,8 @@ object Alarms {
         } else if (canExact(context)) {
             am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         } else {
-            // setAndAllowWhileIdle은 Android 10 노트9에서 창이 5시간 넘게 잡혔다(2026-12-13 확인).
-            // 정확 알림을 쓸 수 없으면 10분 창으로 예약한다.
+            // 정확한 시각을 못 쓰는 경우(안드로이드 12에서 사용자가 끈 경우)만 여기로 온다.
+            // setAndAllowWhileIdle은 Android 10 노트9에서 창이 5시간 넘게 잡혔다(2026-12-13 확인). 10분 창으로 예약한다.
             am.setWindow(AlarmManager.RTC_WAKEUP, at, WINDOW_MS, pi)
         }
     }
@@ -99,11 +103,18 @@ object Alarms {
         nm.deleteNotificationChannel(OLD_CHANNEL_ID)
         // 카톡처럼 위에 창 하나 뜨고(높은 중요도) 진동 한 번, 소리는 없다(2026-12-15 사용자).
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "매일 출석 알림", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "정한 시각에 오늘 남은 출석을 알려 줍니다."
+            NotificationChannel(CHANNEL_ID, "매일 출석 알림(진동)", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "정한 시각에 오늘 남은 출석을 알려 줍니다. 진동 한 번, 소리 없음."
                 setSound(null, null)
                 enableVibration(true)
                 vibrationPattern = VIBRATE_ONCE
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_QUIET, "매일 출석 알림(진동 없음)", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "정한 시각에 오늘 남은 출석을 알려 줍니다. 진동·소리 없음."
+                setSound(null, null)
+                enableVibration(false)
             },
         )
     }
@@ -118,7 +129,8 @@ object Alarms {
             PackageManager.PERMISSION_GRANTED
         ) return false
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
-        val channel = context.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL_ID)
+        val id = if (Settings(context).vibrate) CHANNEL_ID else CHANNEL_QUIET
+        val channel = context.getSystemService(NotificationManager::class.java).getNotificationChannel(id)
         return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
     }
 
@@ -133,7 +145,8 @@ object Alarms {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val title = if (again) "아직 출석 ${remaining}곳 남았어요" else "오늘 출석 ${remaining}곳 남음"
-        val n = NotificationCompat.Builder(context, CHANNEL_ID)
+        val vibrate = Settings(context).vibrate
+        val n = NotificationCompat.Builder(context, if (vibrate) CHANNEL_ID else CHANNEL_QUIET)
             .setSmallIcon(R.drawable.ic_stat_check)
             .setContentTitle(title)
             .setContentText("누르면 첫 번째 출석 화면부터 차례로 엽니다.")
@@ -141,7 +154,7 @@ object Alarms {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setSilent(false)
-            .setVibrate(VIBRATE_ONCE)
+            .setVibrate(if (vibrate) VIBRATE_ONCE else null)
             .setOnlyAlertOnce(true)
             .build()
         try {
