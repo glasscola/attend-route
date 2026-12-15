@@ -1,17 +1,14 @@
 package app.attendroute
 
 import android.content.Context
-import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.provider.Settings
-import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.widget.ImageView
 
 /**
  * '앱 고르기'로 다른 앱을 열었을 때 화면 아래에 띄우는 둥근 [등록] 버튼.
@@ -29,24 +26,17 @@ class RegisterBubble(context: Context) {
     fun show(onRegister: () -> Unit, onClose: () -> Unit) {
         hide()
         if (!canShow(app)) return
-        val register = circle("등록", 72, 0xFF2454B8.toInt(), 17f).apply {
-            contentDescription = "출석 루트에 이 앱 등록"
+        // 사용자가 준 그림(2026-12-15): 짙은 남색 원 + 책갈피 + '등록'. 닫기 ✕는 빼고 아래로 끌어내면 닫힌다.
+        val button = ImageView(app).apply {
+            setImageResource(R.drawable.register_bubble)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "출석 루트에 이 앱 등록. 아래로 끌어내면 닫힘"
             setOnClickListener { onRegister() }
-        }
-        // 앱의 버튼을 가리면 손가락으로 끌어 옮긴다(2026-12-15 노트9 시계 앱에서 아래 버튼을 가렸다).
-        val close = circle("✕", 40, 0xFF526176.toInt(), 15f).apply {
-            contentDescription = "등록 버튼 닫기"
-            setOnClickListener { onClose() }
-        }
-        val row = LinearLayout(app).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(register)
-            addView(close, LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(10) })
+            if (Build.VERSION.SDK_INT >= 21) elevation = dp(6).toFloat()
         }
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            dp(SIZE_DP),
+            dp(SIZE_DP),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT,
@@ -55,9 +45,16 @@ class RegisterBubble(context: Context) {
             x = dp(16)
             y = dp(260)
         }
-        val drag = DragToMove(params, slop = dp(8)) { runCatching { wm.updateViewLayout(row, params) } }
-        register.setOnTouchListener(drag)
-        runCatching { wm.addView(row, params) }.onSuccess { view = row }
+        val drag = DragToMove(
+            params,
+            slop = dp(8),
+            closeZone = dp(CLOSE_ZONE_DP),
+            screenHeight = { app.resources.displayMetrics.heightPixels },
+            update = { runCatching { wm.updateViewLayout(button, params) } },
+            onDropToClose = onClose,
+        )
+        button.setOnTouchListener(drag)
+        runCatching { wm.addView(button, params) }.onSuccess { view = button }
     }
 
     fun hide() {
@@ -65,25 +62,17 @@ class RegisterBubble(context: Context) {
         view = null
     }
 
-    private fun circle(text: String, sizeDp: Int, color: Int, sp: Float) = TextView(app).apply {
-        this.text = text
-        setTextColor(Color.WHITE)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-        gravity = Gravity.CENTER
-        layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(color)
-            setStroke(dp(2), Color.WHITE)
-        }
-        if (Build.VERSION.SDK_INT >= 21) elevation = dp(6).toFloat()
-    }
-
-    /** 끌면 창을 옮기고, 거의 안 움직였으면 눌린 것으로 본다(onClick). */
+    /**
+     * 끌면 창을 옮기고, 거의 안 움직였으면 눌린 것으로 본다(onClick).
+     * 화면 맨 아래(closeZone 안)에서 손을 떼면 닫는다. 그 근처에 오면 흐려져 닫힐 것을 알린다.
+     */
     private class DragToMove(
         private val p: WindowManager.LayoutParams,
         private val slop: Int,
+        private val closeZone: Int,
+        private val screenHeight: () -> Int,
         private val update: () -> Unit,
+        private val onDropToClose: () -> Unit,
     ) : View.OnTouchListener {
         private var downX = 0f
         private var downY = 0f
@@ -91,12 +80,14 @@ class RegisterBubble(context: Context) {
         private var startY = 0
         private var moved = false
 
-        override fun onTouch(v: View, e: android.view.MotionEvent): Boolean {
+        private fun inCloseZone(rawY: Float) = rawY >= screenHeight() - closeZone
+
+        override fun onTouch(v: View, e: MotionEvent): Boolean {
             when (e.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> {
+                MotionEvent.ACTION_DOWN -> {
                     downX = e.rawX; downY = e.rawY; startX = p.x; startY = p.y; moved = false
                 }
-                android.view.MotionEvent.ACTION_MOVE -> {
+                MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX
                     val dy = e.rawY - downY
                     if (moved || kotlin.math.abs(dx) > slop || kotlin.math.abs(dy) > slop) {
@@ -104,10 +95,16 @@ class RegisterBubble(context: Context) {
                         // 오른쪽·아래 기준 좌표라 손가락 방향과 반대로 더한다.
                         p.x = (startX - dx).toInt().coerceAtLeast(0)
                         p.y = (startY - dy).toInt().coerceAtLeast(0)
+                        v.alpha = if (inCloseZone(e.rawY)) 0.4f else 1f
                         update()
                     }
                 }
-                android.view.MotionEvent.ACTION_UP -> if (!moved) v.performClick()
+                MotionEvent.ACTION_UP -> when {
+                    !moved -> v.performClick()
+                    inCloseZone(e.rawY) -> onDropToClose()
+                    else -> v.alpha = 1f
+                }
+                MotionEvent.ACTION_CANCEL -> v.alpha = 1f
             }
             return true
         }
@@ -116,6 +113,10 @@ class RegisterBubble(context: Context) {
     private fun dp(v: Int) = (v * app.resources.displayMetrics.density).toInt()
 
     companion object {
+        private const val SIZE_DP = 72
+        /** 손가락을 화면 맨 아래 이만큼 안에서 떼면 닫힌다. */
+        private const val CLOSE_ZONE_DP = 72
+
         fun canShow(context: Context) = Settings.canDrawOverlays(context)
     }
 }

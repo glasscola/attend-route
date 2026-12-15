@@ -19,6 +19,10 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
         </intent>
+        <!-- '사이트 열기'에서 [등록] 버튼을 달 수 있는 브라우저(Custom Tabs)를 찾는다. -->
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
         <!-- 첫 실행 때 설치 여부를 확인해 자동 등록하는 출석 앱(logic/Catalog.kt). -->
         <package android:name="com.sec.android.app.samsungapps" />
         <package android:name="com.skt.skaf.A000Z00040" />

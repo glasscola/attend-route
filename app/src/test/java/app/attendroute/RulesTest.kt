@@ -145,4 +145,12 @@ class RulesTest {
         assertTrue(Rules.matchesApp("원스토어", "com.skt.skaf.A000Z00040", "skaf"))
         assertFalse(Rules.matchesApp("원스토어", "com.skt.skaf.A000Z00040", "네이버"))
     }
+
+    @Test fun webTargetOpensAddressOrSearches() {
+        assertEquals("https://naver.com", Rules.webTarget(" naver.com "))
+        assertEquals("https://m.site.kr/check", Rules.webTarget("https://m.site.kr/check"))
+        assertEquals("https://m.search.naver.com/search.naver?query=%EC%BF%A0%ED%8C%A1+%EC%B6%9C%EC%84%9D", Rules.webTarget("쿠팡 출석"))
+        assertEquals("https://m.search.naver.com/search.naver?query=%EC%BF%A0%ED%8C%A1", Rules.webTarget("쿠팡"))
+        assertNull(Rules.webTarget("  "))
+    }
 }

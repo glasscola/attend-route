@@ -169,6 +169,17 @@ object Rules {
         text?.let { urlInText.find(it)?.value?.trimEnd('.', ',', ')', ']') }
 
     /**
+     * '사이트 열기'에 적은 글을 열 주소로 바꾼다.
+     * 빈칸 없이 점이 든 글(naver.com, https://…)은 그 주소, 나머지는 네이버 모바일 검색. 비었으면 null.
+     */
+    fun webTarget(input: String): String? {
+        val t = input.trim()
+        if (t.isEmpty()) return null
+        if (t.contains('.') && t.none { it.isWhitespace() }) normalizeUrl(t)?.let { return it }
+        return "https://m.search.naver.com/search.naver?query=" + java.net.URLEncoder.encode(t, "UTF-8")
+    }
+
+    /**
      * 사용자가 입력한 주소를 저장할 형태로 바꾼다.
      * 앞뒤 공백을 지우고, 스킴이 없으면 https:// 를 붙인다. 형식이 틀리면 null.
      */

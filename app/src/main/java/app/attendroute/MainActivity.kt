@@ -4,7 +4,16 @@ import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.app.PendingIntent
+import android.graphics.BitmapFactory
 import android.os.Build
+import android.widget.RemoteViews
+import androidx.browser.customtabs.CustomTabsClient
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings as SysSettings
@@ -238,6 +247,7 @@ class MainActivity : ComponentActivity() {
                 if (!routeAway && !returning && !counting) lifecycleScope.launch { startNext() }
             }
             ACTION_PLACES -> tab = 1
+            ACTION_REGISTER_URL -> registerFromWeb(intent)
             Intent.ACTION_SEND -> {
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT)
                 val url = Rules.extractUrl(text)
@@ -302,15 +312,37 @@ class MainActivity : ComponentActivity() {
         if (RegisterBubble.canShow(this)) launchWithBubble(pkg) else overlayAsk.value = pkg
     }
 
+    /**
+     * 등록하려고 열 화면. 확인된 출석 앱(logic/Catalog.kt)은 앱 첫 화면 대신 출석 화면을 바로 연다
+     * (2026-12-15 원스토어: 첫 화면이 열려 등록한 곳과 달라 보였다). 열 수 없으면 앱 첫 화면.
+     */
+    private fun openIntentFor(pkg: String): Intent? {
+        val known = Catalog.known.firstOrNull { it.pkg == pkg }
+        if (known != null) {
+            val view = Intent(Intent.ACTION_VIEW, Uri.parse(known.url)).setPackage(pkg)
+            if (view.resolveActivity(packageManager) != null) return view
+        }
+        return packageManager.getLaunchIntentForPackage(pkg)
+    }
+
     private fun launchWithBubble(pkg: String) {
-        val launch = packageManager.getLaunchIntentForPackage(pkg) ?: return
+        val open = openIntentFor(pkg) ?: return
         repo.settings.pendingPkg = pkg
-        startActivity(launch)
+        try {
+            startActivity(open)
+        } catch (_: android.content.ActivityNotFoundException) {
+            Toast.makeText(this, "이 앱을 열 수 없어요.", Toast.LENGTH_SHORT).show()
+            return
+        }
         bubble.show(onRegister = { registerFromBubble(pkg) }, onClose = { bubble.hide() })
+        val known = Catalog.known.any { it.pkg == pkg }
         Toast.makeText(
             this,
-            if (bubble.isShown) "출석 화면에서 [공유] → [출석 루트], 공유가 없으면 아래 [등록]을 누르세요"
-            else "출석체크 화면까지 들어가서 [공유] → [출석 루트]를 누르세요",
+            when {
+                !bubble.isShown -> "출석체크 화면까지 들어가서 [공유] → [출석 루트]를 누르세요"
+                known -> "출석 화면을 열었어요. 아래 [등록]을 누르세요 (버튼은 맨 아래로 끌어내면 닫혀요)"
+                else -> "출석 화면에서 [공유] → [출석 루트], 공유가 없으면 [등록]을 누르세요 (버튼은 맨 아래로 끌어내면 닫혀요)"
+            },
             Toast.LENGTH_LONG,
         ).show()
     }
@@ -337,13 +369,53 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openBrowserForRegister() {
+    /**
+     * 사이트를 브라우저 탭(Custom Tab)으로 열고, 위 도구 막대와 아래 막대에 [등록] 버튼을 단다
+     * (2026-12-15 사용자 요청: 웹사이트에도 등록 버튼). 누르면 브라우저가 지금 보는 주소를 넘겨준다.
+     * 어느 막대를 보여 줄지는 브라우저가 정한다(지원하지 않으면 공유로 등록).
+     */
+    private fun openWebForRegister(input: String) {
+        val url = Rules.webTarget(input) ?: return
         repo.settings.pendingPkg = null
+        val browser = CustomTabsClient.getPackageName(this, null)
+        val back = Intent(this, MainActivity::class.java)
+            .setAction(ACTION_REGISTER_URL)
+            .putExtra(EXTRA_BROWSER, browser)
+        val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+        val pending = PendingIntent.getActivity(this, REQ_REGISTER_URL, back, PendingIntent.FLAG_UPDATE_CURRENT or mutable)
+        val icon = BitmapFactory.decodeResource(resources, R.drawable.ic_register_toolbar)
+        val bar = RemoteViews(packageName, R.layout.ct_register_bar)
+        val tab = CustomTabsIntent.Builder()
+            .setShowTitle(true)
+            .setActionButton(icon, "출석 루트에 등록", pending, false)
+            .setSecondaryToolbarViews(bar, intArrayOf(R.id.ct_register), pending)
+            .build()
+        if (browser != null) tab.intent.setPackage(browser)
         try {
-            startActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER))
-            Toast.makeText(this, "출석 페이지를 열고 [공유] → [출석 루트]를 누르세요", Toast.LENGTH_LONG).show()
+            tab.launchUrl(this, Uri.parse(url))
+            Toast.makeText(this, "출석 화면까지 들어가서 위나 아래의 [등록]을 누르세요", Toast.LENGTH_LONG).show()
         } catch (_: android.content.ActivityNotFoundException) {
             Toast.makeText(this, "브라우저를 찾지 못했어요.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** 브라우저 탭의 [등록]: 브라우저가 넘겨준 지금 주소를 등록한다. */
+    private fun registerFromWeb(intent: Intent) {
+        val url = intent.dataString?.let { Rules.normalizeUrl(it) }
+        if (url == null) {
+            Toast.makeText(this, "브라우저가 주소를 넘겨주지 않았어요. [공유] → [출석 루트]로 등록하세요.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val browser = intent.getStringExtra(EXTRA_BROWSER)?.takeIf { isBrowser(it) }
+        val note = when {
+            Rules.isLoginUrl(url) -> ShareNote.LOGIN
+            Rules.isHomePage(url) -> ShareNote.HOME
+            else -> ShareNote.NONE
+        }
+        lifecycleScope.launch {
+            shareNote.value = note
+            shareOutcome.value = repo.registerShared(url, Rules.siteLabel(url), null, browser)
+            tab = 1
         }
     }
 
@@ -444,6 +516,7 @@ class MainActivity : ComponentActivity() {
         var adding by remember { mutableStateOf(false) }
         var grid by remember { mutableStateOf<GridMode?>(null) }
         var homeAdded by remember { mutableStateOf<Place?>(null) }
+        var webAsk by remember { mutableStateOf(false) }
 
         Scaffold(
             containerColor = Ink.White,
@@ -464,7 +537,7 @@ class MainActivity : ComponentActivity() {
             AddGuideDialog(
                 places = places,
                 onPickApp = { adding = false; grid = GridMode.OPEN },
-                onBrowser = { adding = false; openBrowserForRegister() },
+                onBrowser = { adding = false; webAsk = true },
                 onNoShare = { adding = false; grid = GridMode.HOME },
                 onManual = { adding = false; editing = Draft() },
                 onDismiss = { adding = false },
@@ -486,6 +559,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+        if (webAsk) {
+            WebOpenDialog(
+                onOpen = { webAsk = false; openWebForRegister(it) },
+                onDismiss = { webAsk = false },
+            )
         }
         val askOverlay by overlayAsk.collectAsState()
         askOverlay?.let { pkg ->
@@ -513,7 +592,7 @@ class MainActivity : ComponentActivity() {
                             onClick = {
                                 overlayAsk.value = null
                                 repo.settings.pendingPkg = pkg
-                                packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) }
+                                openIntentFor(pkg)?.let { runCatching { startActivity(it) } }
                             },
                             modifier = Modifier.fillMaxWidth(), color = Ink.Navy,
                         )
@@ -1070,13 +1149,43 @@ class MainActivity : ComponentActivity() {
             }
             Spacer(Modifier.height(4.dp))
             PrimaryButton("앱 고르기", onClick = onPickApp, modifier = Modifier.fillMaxWidth())
-            SecondaryButton("브라우저 열기", onClick = onBrowser, modifier = Modifier.fillMaxWidth())
+            SecondaryButton("사이트 열기", onClick = onBrowser, modifier = Modifier.fillMaxWidth())
+            SubText("이 두 버튼으로 열면 화면에 [등록] 버튼이 떠서 공유 없이 바로 등록돼요.")
             Spacer(Modifier.height(4.dp))
             Line()
             GuideLink("앱 첫 화면으로 등록", "공유 버튼이 없을 때", onNoShare)
             Line()
             GuideLink("주소 직접 입력", null, onManual)
             Line()
+        }
+    }
+
+    /** '사이트 열기': 주소나 검색어를 받아 [등록] 버튼이 달린 브라우저 탭으로 연다. */
+    @Composable
+    private fun WebOpenDialog(onOpen: (String) -> Unit, onDismiss: () -> Unit) {
+        var text by remember { mutableStateOf("") }
+        val ok = text.isNotBlank()
+        AppDialog(
+            title = "사이트 열기",
+            onDismiss = onDismiss,
+            actions = {
+                DialogActions {
+                    TextAction("취소", onClick = onDismiss, color = Ink.Navy)
+                    TextAction("열기", onClick = { if (ok) onOpen(text) })
+                }
+            },
+        ) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                label = { Text("사이트 주소나 검색어") },
+                placeholder = { Text("예: example.org, 쇼핑몰 출석체크") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, keyboardType = KeyboardType.Uri),
+                keyboardActions = KeyboardActions(onGo = { if (ok) onOpen(text) }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            SubText("출석 화면까지 들어간 뒤 브라우저 위나 아래의 [등록]을 누르세요.")
         }
     }
 
@@ -1115,7 +1224,7 @@ class MainActivity : ComponentActivity() {
             actions = { DialogActions { TextAction("닫기", onClick = onDismiss, color = Ink.Navy) } },
         ) {
             SubText(
-                if (mode == GridMode.OPEN) "앱이 열리면 출석 화면까지 들어가서 공유 → 출석 루트를 누르세요."
+                if (mode == GridMode.OPEN) "앱이 열리면 출석 화면까지 들어가서 화면의 [등록]이나 공유 → 출석 루트를 누르세요."
                 else "누르면 바로 등록돼요. 매일 그 앱의 첫 화면이 열려요.",
             )
             AppSearchField(query) { query = it }
@@ -1190,7 +1299,7 @@ class MainActivity : ComponentActivity() {
                             "로그인 화면이 등록됐어요. 먼저 로그인한 뒤 출석 화면에서 다시 공유해 주세요.", color = Ink.Sub,
                         )
                         ShareNote.HOME -> Text(
-                            "사이트 첫 화면이 등록됐어요. 출석 화면까지 들어가서 다시 공유하면 그 화면이 바로 열려요.",
+                            "사이트 첫 화면이 등록됐어요. 출석 화면까지 들어가서 다시 [등록]하거나 공유하면 그 화면이 바로 열려요.",
                             color = Ink.Sub,
                         )
                         ShareNote.APP_HOME -> Text(
@@ -1442,6 +1551,10 @@ class MainActivity : ComponentActivity() {
         private const val KEY_TAB = "tab"
         /** 앱 아이콘 메뉴의 '출석 루트에 등록': 장소 탭을 연다. */
         const val ACTION_PLACES = "app.attendroute.action.PLACES"
+        /** 브라우저 탭의 [등록] 버튼. 브라우저가 지금 주소를 data로 채워 보낸다. */
+        const val ACTION_REGISTER_URL = "app.attendroute.action.REGISTER_URL"
+        private const val EXTRA_BROWSER = "app.attendroute.extra.BROWSER"
+        private const val REQ_REGISTER_URL = 41
 
         /** 하단 탭: 오늘·장소·설정. */
         private val TABS = listOf(
