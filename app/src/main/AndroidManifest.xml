@@ -6,6 +6,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 출석 루트 안 브라우저(WebActivity)가 사이트를 연다. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- 등록 화면의 '열 앱 고르기'에서 홈 화면에 보이는 앱 목록을 읽는다. -->
     <queries>
@@ -19,14 +22,6 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
         </intent>
-        <!-- '사이트 열기'에서 [등록] 버튼을 달 수 있는 브라우저(Custom Tabs)를 찾는다. -->
-        <intent>
-            <action android:name="android.support.customtabs.action.CustomTabsService" />
-        </intent>
-        <!-- 첫 실행 때 설치 여부를 확인해 자동 등록하는 출석 앱(logic/Catalog.kt). -->
-        <package android:name="com.sec.android.app.samsungapps" />
-        <package android:name="com.skt.skaf.A000Z00040" />
-        <package android:name="com.alibaba.aliexpresshd" />
     </queries>
 
     <application
@@ -56,11 +51,15 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- 출석 루트 안 브라우저: 로그인 뒤 출석 화면으로 자동 이동(WebActivity.kt). -->
+        <activity
+            android:name=".WebActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
+
         <receiver
             android:name=".alarm.AlarmReceiver"
-            android:exported="false" />
-        <receiver
-            android:name=".alarm.RestReceiver"
             android:exported="false" />
         <receiver
             android:name=".alarm.RescheduleReceiver"

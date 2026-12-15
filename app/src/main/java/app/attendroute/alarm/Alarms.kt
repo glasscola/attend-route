@@ -28,7 +28,10 @@ object Alarms {
     const val KIND_MAIN = 1
     const val KIND_REMIND = 2
     const val EXTRA_KIND = "kind"
-    const val CHANNEL_ID = "daily_attend"
+    /** 진동 한 번·소리 없음 채널. 채널 소리는 만든 뒤 바꿀 수 없어 새 ID로 만들고 옛 채널은 지운다. */
+    const val CHANNEL_ID = "daily_attend_vibrate"
+    private const val OLD_CHANNEL_ID = "daily_attend"
+    private val VIBRATE_ONCE = longArrayOf(0, 300)
     const val NOTIFICATION_ID = 100
     private const val WINDOW_MS = 10 * 60 * 1000L
 
@@ -44,9 +47,10 @@ object Alarms {
     fun scheduleAll(context: Context) {
         val settings = Settings(context)
         val now = LocalDateTime.now()
-        scheduleAt(context, KIND_MAIN, Rules.nextTrigger(now, settings.notifyTime), settings.exactWanted)
+        // '정확한 시각에 알림' 설정은 뺐다(2026-12-15 사용자: 필요 없음). 할 수 있으면 늘 정확히, 못 하면 10분 창.
+        scheduleAt(context, KIND_MAIN, Rules.nextTrigger(now, settings.notifyTime), true)
         val next = if (settings.hourlyRepeat) Rules.nextHourly(now, settings.notifyTime) else null
-        if (next != null) scheduleAt(context, KIND_REMIND, next, settings.exactWanted) else cancel(context, KIND_REMIND)
+        if (next != null) scheduleAt(context, KIND_REMIND, next, true) else cancel(context, KIND_REMIND)
     }
 
     /** 다음 알림 시각(설정 화면 표시용). */
@@ -92,9 +96,14 @@ object Alarms {
 
     fun ensureChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
+        nm.deleteNotificationChannel(OLD_CHANNEL_ID)
+        // 카톡처럼 위에 창 하나 뜨고(높은 중요도) 진동 한 번, 소리는 없다(2026-12-15 사용자).
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "매일 출석 알림", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "정한 시각에 오늘 남은 출석을 알려 줍니다."
+                setSound(null, null)
+                enableVibration(true)
+                vibrationPattern = VIBRATE_ONCE
             },
         )
     }
@@ -114,10 +123,6 @@ object Alarms {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val rest = PendingIntent.getBroadcast(
-            context, 11, Intent(context, RestReceiver::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
         val title = if (again) "아직 출석 ${remaining}곳 남았어요" else "오늘 출석 ${remaining}곳 남음"
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_check)
@@ -126,8 +131,9 @@ object Alarms {
             .setContentIntent(start)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .addAction(0, "출석 시작", start)
-            .addAction(0, "오늘은 쉬기", rest)
+            .setSilent(false)
+            .setVibrate(VIBRATE_ONCE)
+            .setOnlyAlertOnce(true)
             .build()
         try {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, n)
@@ -153,15 +159,6 @@ class AlarmReceiver : BroadcastReceiver() {
                 pending.finish()
             }
         }
-    }
-}
-
-/** 알림의 "오늘은 쉬기". 오늘 알림을 더 보내지 않는다. */
-class RestReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val settings = Settings(context)
-        settings.restDay = Rules.dayKey(java.time.LocalDate.now())
-        NotificationManagerCompat.from(context).cancel(Alarms.NOTIFICATION_ID)
     }
 }
 

@@ -1,7 +1,6 @@
 package app.attendroute.data
 
 import android.content.Context
-import app.attendroute.logic.Catalog
 import app.attendroute.logic.Rules
 import java.time.LocalDate
 
@@ -98,18 +97,6 @@ class Repo(context: Context) {
     suspend fun registerAppHome(pkg: String, label: String, memo: String): Pair<Place, Boolean> {
         dao.places().firstOrNull { it.targetPackage == pkg }?.let { return it to false }
         return addPlace(label, "", pkg, memo) to true
-    }
-
-    /**
-     * 예전 주소로 등록된 확인된 출석 앱을 새 주소로 바꾼다(예: 이벤트 목록 → 출석 화면 바로).
-     * 설치된 출석 앱을 처음에 자동으로 등록하던 기능은 뺐다(2026-12-15 사용자: 처음엔 빈 상태로 시작).
-     */
-    suspend fun upgradeKnownUrls() {
-        for (p in dao.places()) {
-            val k = Catalog.upgradedUrl(Catalog.known, p.url) ?: continue
-            val oldMemo = p.memo.isBlank() || p.memo.contains("맨 위의 '출석체크'")
-            dao.updatePlace(p.copy(url = k.url, memo = if (oldMemo) k.memo else p.memo))
-        }
     }
 
     /** 완료로 기록한 곳을 건너뜀으로 고친다. */

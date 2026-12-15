@@ -4,12 +4,7 @@ import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.app.PendingIntent
-import android.graphics.BitmapFactory
 import android.os.Build
-import android.widget.RemoteViews
-import androidx.browser.customtabs.CustomTabsClient
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
@@ -80,7 +75,6 @@ import app.attendroute.alarm.Alarms
 import app.attendroute.data.CheckRecord
 import app.attendroute.data.Place
 import app.attendroute.data.Repo
-import app.attendroute.logic.Catalog
 import app.attendroute.logic.Rules
 import app.attendroute.ui.AppDialog
 import app.attendroute.ui.AppSwitch
@@ -132,9 +126,6 @@ class MainActivity : ComponentActivity() {
     private val today = MutableStateFlow(Rules.dayKey(LocalDate.now()))
     private var tab by mutableIntStateOf(0)
 
-    /** 정확한 시각을 원하는데 권한이 없어 켜기 안내를 띄울지(Android 12 이상). */
-    private val exactAsk = MutableStateFlow(false)
-
     /** 첫 실행(또는 새로 설치한 출석 앱)에서 자동 등록한 곳 이름. 안내 카드에 보인다. */
 
     /**
@@ -157,7 +148,6 @@ class MainActivity : ComponentActivity() {
         repo = Repo(this)
         bubble = RegisterBubble(this)
         tab = savedInstanceState?.getInt(KEY_TAB, 0) ?: 0
-        lifecycleScope.launch { repo.upgradeKnownUrls() }
         val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (Rules.handlesLaunch(restored = savedInstanceState != null, fromHistory = fromHistory)) handle(intent)
         lifecycleScope.launch {
@@ -186,8 +176,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // 정확 알림 권한은 설정 화면에서 바뀌므로 돌아올 때마다 다시 본다.
-        exactAsk.value = Build.VERSION.SDK_INT >= 31 && repo.settings.exactWanted && !Alarms.canExact(this)
         checkReturned()
         // '다른 앱 위에 표시'를 허용하고 돌아왔으면 그 앱을 [등록] 버튼과 함께 연다.
         val waiting = overlayWaiting
@@ -312,18 +300,8 @@ class MainActivity : ComponentActivity() {
         if (RegisterBubble.canShow(this)) launchWithBubble(pkg) else overlayAsk.value = pkg
     }
 
-    /**
-     * 등록하려고 열 화면. 확인된 출석 앱(logic/Catalog.kt)은 앱 첫 화면 대신 출석 화면을 바로 연다
-     * (2026-12-15 원스토어: 첫 화면이 열려 등록한 곳과 달라 보였다). 열 수 없으면 앱 첫 화면.
-     */
-    private fun openIntentFor(pkg: String): Intent? {
-        val known = Catalog.known.firstOrNull { it.pkg == pkg }
-        if (known != null) {
-            val view = Intent(Intent.ACTION_VIEW, Uri.parse(known.url)).setPackage(pkg)
-            if (view.resolveActivity(packageManager) != null) return view
-        }
-        return packageManager.getLaunchIntentForPackage(pkg)
-    }
+    /** 등록하려고 열 화면: 그 앱의 첫 화면. 다른 앱의 출석 화면 주소를 미리 넣어 두지 않는다(2026-12-15 사용자). */
+    private fun openIntentFor(pkg: String): Intent? = packageManager.getLaunchIntentForPackage(pkg)
 
     private fun launchWithBubble(pkg: String) {
         val open = openIntentFor(pkg) ?: return
@@ -335,32 +313,25 @@ class MainActivity : ComponentActivity() {
             return
         }
         bubble.show(onRegister = { registerFromBubble(pkg) }, onClose = { bubble.hide() })
-        val known = Catalog.known.any { it.pkg == pkg }
         Toast.makeText(
             this,
-            when {
-                !bubble.isShown -> "출석체크 화면까지 들어가서 [공유] → [출석 루트]를 누르세요"
-                known -> "출석 화면을 열었어요. 아래 [등록]을 누르세요 (버튼은 맨 아래로 끌어내면 닫혀요)"
-                else -> "출석 화면에서 [공유] → [출석 루트], 공유가 없으면 [등록]을 누르세요 (버튼은 맨 아래로 끌어내면 닫혀요)"
-            },
+            if (!bubble.isShown) "출석체크 화면까지 들어가서 [공유] → [출석 루트]를 누르세요"
+            else "출석 화면에서 [공유] → [출석 루트], 공유가 없으면 [등록]을 누르세요 (버튼은 맨 아래로 끌어내면 닫혀요)",
             Toast.LENGTH_LONG,
         ).show()
     }
 
-    /** [등록] 버튼: 확인된 출석 앱이면 출석 화면 주소로, 아니면 앱 첫 화면으로 등록하고 출석 루트로 돌아온다. */
+    /**
+     * [등록] 버튼: 그 앱을 앱 첫 화면으로 등록하고 출석 루트로 돌아온다.
+     * 다른 앱의 지금 화면은 Android가 알려 주지 않는다. 그 화면 그대로 등록하려면 공유를 쓴다.
+     */
     private fun registerFromBubble(pkg: String) {
         bubble.hide()
         repo.settings.pendingPkg = null
         lifecycleScope.launch {
-            val known = Catalog.known.firstOrNull { it.pkg == pkg }
-            if (known != null) {
-                shareNote.value = ShareNote.NONE
-                shareOutcome.value = repo.registerShared(known.url, known.name, known.pkg)
-            } else {
-                val (p, isNew) = repo.registerAppHome(pkg, appLabel(pkg), "")
-                shareNote.value = ShareNote.APP_HOME
-                shareOutcome.value = if (isNew) Repo.ShareResult.Added(p) else Repo.ShareResult.Exists(p)
-            }
+            val (p, isNew) = repo.registerAppHome(pkg, appLabel(pkg), "")
+            shareNote.value = ShareNote.APP_HOME
+            shareOutcome.value = if (isNew) Repo.ShareResult.Added(p) else Repo.ShareResult.Exists(p)
             tab = 1
             startActivity(
                 Intent(this@MainActivity, MainActivity::class.java)
@@ -369,52 +340,32 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * 사이트를 브라우저 탭(Custom Tab)으로 열고, 위 도구 막대와 아래 막대에 [등록] 버튼을 단다
-     * (2026-12-15 사용자 요청: 웹사이트에도 등록 버튼). 누르면 브라우저가 지금 보는 주소를 넘겨준다.
-     * 어느 막대를 보여 줄지는 브라우저가 정한다(지원하지 않으면 공유로 등록).
-     */
+    /** '사이트 열기': 출석 루트 안 브라우저로 열고, 위의 [등록]을 누르면 지금 화면을 등록한다. */
     private fun openWebForRegister(input: String) {
         val url = Rules.webTarget(input) ?: return
         repo.settings.pendingPkg = null
-        val browser = CustomTabsClient.getPackageName(this, null)
-        val back = Intent(this, MainActivity::class.java)
-            .setAction(ACTION_REGISTER_URL)
-            .putExtra(EXTRA_BROWSER, browser)
-        val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-        val pending = PendingIntent.getActivity(this, REQ_REGISTER_URL, back, PendingIntent.FLAG_UPDATE_CURRENT or mutable)
-        val icon = BitmapFactory.decodeResource(resources, R.drawable.ic_register_toolbar)
-        val bar = RemoteViews(packageName, R.layout.ct_register_bar)
-        val tab = CustomTabsIntent.Builder()
-            .setShowTitle(true)
-            .setActionButton(icon, "출석 루트에 등록", pending, false)
-            .setSecondaryToolbarViews(bar, intArrayOf(R.id.ct_register), pending)
-            .build()
-        if (browser != null) tab.intent.setPackage(browser)
-        try {
-            tab.launchUrl(this, Uri.parse(url))
-            Toast.makeText(this, "출석 화면까지 들어가서 위나 아래의 [등록]을 누르세요", Toast.LENGTH_LONG).show()
-        } catch (_: android.content.ActivityNotFoundException) {
-            Toast.makeText(this, "브라우저를 찾지 못했어요.", Toast.LENGTH_SHORT).show()
-        }
+        startActivity(WebActivity.intent(this, url, register = true))
+        Toast.makeText(this, "출석 화면까지 들어가서 위의 [등록]을 누르세요", Toast.LENGTH_LONG).show()
     }
 
-    /** 브라우저 탭의 [등록]: 브라우저가 넘겨준 지금 주소를 등록한다. */
+    /** 앱 안 브라우저의 [등록]: 지금 주소와 제목을 등록한다. */
     private fun registerFromWeb(intent: Intent) {
-        val url = intent.dataString?.let { Rules.normalizeUrl(it) }
-        if (url == null) {
-            Toast.makeText(this, "브라우저가 주소를 넘겨주지 않았어요. [공유] → [출석 루트]로 등록하세요.", Toast.LENGTH_LONG).show()
-            return
-        }
-        val browser = intent.getStringExtra(EXTRA_BROWSER)?.takeIf { isBrowser(it) }
+        val url = intent.dataString?.let { Rules.normalizeUrl(it) } ?: return
+        val rawTitle = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim()
+        val fromError = Rules.isErrorTitle(rawTitle)
+        val name = rawTitle
+            ?.takeIf { it.isNotEmpty() && !fromError && Rules.extractUrl(it) == null && !it.contains("://") }
+            ?.let { Rules.cleanTitle(it) }?.take(30)
+            ?: Rules.siteLabel(url)
         val note = when {
+            fromError -> ShareNote.ERROR
             Rules.isLoginUrl(url) -> ShareNote.LOGIN
             Rules.isHomePage(url) -> ShareNote.HOME
             else -> ShareNote.NONE
         }
         lifecycleScope.launch {
             shareNote.value = note
-            shareOutcome.value = repo.registerShared(url, Rules.siteLabel(url), null, browser)
+            shareOutcome.value = repo.registerShared(url, name, null, null)
             tab = 1
         }
     }
@@ -651,7 +602,6 @@ class MainActivity : ComponentActivity() {
         onAdd: () -> Unit,
     ) {
         val scope = rememberCoroutineScope()
-        val askExact by exactAsk.collectAsState()
         var canNotify by remember { mutableStateOf(Alarms.canNotify(this)) }
         val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
             canNotify = it
@@ -710,30 +660,11 @@ class MainActivity : ComponentActivity() {
             if (!canNotify && Build.VERSION.SDK_INT >= 33) {
                 item {
                     Notice(
-                        "매일 ${repo.settings.notifyTime}에 출석 알림을 보내려면 허용해 주세요.",
+                        "매일 ${Rules.ampm(repo.settings.notifyTime)}에 출석 알림을 보내려면 허용해 주세요.",
                         modifier = Modifier.padding(top = 16.dp),
                         accent = Ink.Red,
                     ) {
                         PrimaryButton("알림 허용", onClick = { permission.launch(android.Manifest.permission.POST_NOTIFICATIONS) })
-                    }
-                }
-            } else if (askExact) {
-                item {
-                    Notice(
-                        "정확한 시각에 받으려면 '알람 및 리마인더'를 허용해 주세요.",
-                        "지금은 ${repo.settings.notifyTime}부터 10분 안에 울려요.",
-                        modifier = Modifier.padding(top = 16.dp),
-                    ) {
-                        TextAction("10분 괜찮아요", onClick = {
-                            repo.settings.exactWanted = false
-                            exactAsk.value = false
-                            Alarms.scheduleAll(this@MainActivity)
-                        }, color = Ink.Sub)
-                        PrimaryButton("허용하기", onClick = {
-                            startActivity(
-                                Intent(SysSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")),
-                            )
-                        })
                     }
                 }
             }
@@ -1032,14 +963,12 @@ class MainActivity : ComponentActivity() {
                     )
                     SubText(
                         (if (place.url.isBlank()) "앱 첫 화면" else "출석 화면 바로") +
-                            (place.browserPackage?.takeIf { place.targetPackage == null && isInstalled(it) }
-                                ?.let { " · ${appLabel(it)}" } ?: "") +
                             if (place.enabled) "" else " · 꺼 둠",
                     )
                 }
                 AppSwitch(place.enabled, onToggle, "$name 켜기")
             }
-            // 위로·아래로 | 시험 열기·수정·삭제 두 묶음. 좁거나 글씨가 크면 묶음 단위로 줄을 바꾼다.
+            // 위로·아래로 | 열어 보기·수정·삭제 두 묶음. 좁거나 글씨가 크면 묶음 단위로 줄을 바꾼다.
             FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconAction(LineIcons.ArrowUp, "$name 위로", onUp)
@@ -1048,7 +977,7 @@ class MainActivity : ComponentActivity() {
                     VBar()
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextAction("시험 열기", onClick = { openPlace(place) }, description = "$name 시험 열기", horizontalPadding = 10.dp)
+                    TextAction("열어 보기", onClick = { openPlace(place) }, description = "$name 열어 보기", horizontalPadding = 10.dp)
                     VBar()
                     TextAction("수정", onClick = onEdit, description = "$name 수정", horizontalPadding = 10.dp)
                     VBar()
@@ -1212,7 +1141,7 @@ class MainActivity : ComponentActivity() {
                 keyboardActions = KeyboardActions(onGo = { if (ok) onOpen(text) }),
                 modifier = Modifier.fillMaxWidth(),
             )
-            SubText("출석 화면까지 들어간 뒤 브라우저 위나 아래의 [등록]을 누르세요.")
+            SubText("출석 루트 안에서 열려요. 출석 화면까지 들어간 뒤 위의 [등록]을 누르세요. 로그인은 처음 한 번만 하면 돼요.")
         }
     }
 
@@ -1320,7 +1249,7 @@ class MainActivity : ComponentActivity() {
                     val note by shareNote.collectAsState()
                     when (note) {
                         ShareNote.ERROR -> Text(
-                            "페이지가 열리기 전에 공유했어요. [시험 열기]로 출석 화면이 맞는지 확인해 주세요.", color = Ink.Sub,
+                            "페이지가 열리기 전에 공유했어요. [열어 보기]로 출석 화면이 맞는지 확인해 주세요.", color = Ink.Sub,
                         )
                         ShareNote.LOGIN -> Text(
                             "로그인 화면이 등록됐어요. 먼저 로그인한 뒤 출석 화면에서 다시 공유해 주세요.", color = Ink.Sub,
@@ -1459,14 +1388,13 @@ class MainActivity : ComponentActivity() {
         val s = repo.settings
         var notify by remember { mutableStateOf(s.notifyTime) }
         var hourly by remember { mutableStateOf(s.hourlyRepeat) }
-        var exact by remember { mutableStateOf(s.exactWanted) }
         var canNotify by remember { mutableStateOf(Alarms.canNotify(this)) }
         val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
             canNotify = it
         }
 
         fun pick(initial: LocalTime, onPick: (LocalTime) -> Unit) {
-            TimePickerDialog(this, { _, h, m -> onPick(LocalTime.of(h, m)) }, initial.hour, initial.minute, true).show()
+            TimePickerDialog(this, { _, h, m -> onPick(LocalTime.of(h, m)) }, initial.hour, initial.minute, false).show()
         }
 
         Column(
@@ -1489,7 +1417,7 @@ class MainActivity : ComponentActivity() {
             Text("다음 알림", color = Ink.Sub, modifier = Modifier.padding(top = 4.dp))
             Text(
                 (if (next.toLocalDate() == LocalDate.now()) "오늘 " else "내일 ") +
-                    "%02d:%02d".format(next.hour, next.minute),
+                    Rules.ampm(next.toLocalTime()),
                 fontWeight = FontWeight.ExtraBold, color = Ink.Navy,
                 style = TextStyle(fontSize = 40.sp, lineHeight = 48.sp, fontFeatureSettings = "tnum"),
             )
@@ -1500,7 +1428,7 @@ class MainActivity : ComponentActivity() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("매일 알림", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Text(notify.toString(), color = Ink.Sub, style = TextStyle(fontSize = 16.sp, fontFeatureSettings = "tnum"))
+                Text(Rules.ampm(notify), color = Ink.Sub, style = TextStyle(fontSize = 16.sp, fontFeatureSettings = "tnum"))
                 TextAction("변경", onClick = {
                     pick(notify) { notify = it; s.notifyTime = it; Alarms.scheduleAll(this@MainActivity) }
                 }, description = "매일 알림 시각 변경")
@@ -1508,7 +1436,7 @@ class MainActivity : ComponentActivity() {
             Line()
             SwitchRow(
                 "남았으면 1시간마다 다시 알림",
-                if (hourly) "자정 전까지 (예: ${notify.hour}시 → ${(notify.hour + 1) % 24}시 → …)" else "끔",
+                if (hourly) "자정 전까지 (예: ${hourLabel(notify.hour)} → ${hourLabel((notify.hour + 1) % 24)} → …)" else "끔",
                 hourly,
             ) { on ->
                 hourly = on
@@ -1516,36 +1444,11 @@ class MainActivity : ComponentActivity() {
                 Alarms.scheduleAll(this@MainActivity)
             }
             Line()
-            SwitchRow(
-                "정확한 시각에 알림",
-                if (exact && !Alarms.canExact(this@MainActivity)) "권한이 없어 10분 안에 울려요"
-                else if (exact) "정한 분에 울려요 · 기기에 따라 다음 알람으로 표시돼요" else "정한 시각부터 10분 안에 울려요",
-                exact,
-            ) { on ->
-                exact = on; s.exactWanted = on
-                exactAsk.value = on && Build.VERSION.SDK_INT >= 31 && !Alarms.canExact(this@MainActivity)
-                if (on && !Alarms.canExact(this@MainActivity) && Build.VERSION.SDK_INT >= 31) {
-                    startActivity(
-                        Intent(SysSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")),
-                    )
-                }
-                Alarms.scheduleAll(this@MainActivity)
-            }
-            Line()
-            Spacer(Modifier.height(24.dp))
-            SecondaryButton("알림 미리 보기", onClick = {
-                lifecycleScope.launch {
-                    val n = repo.pendingToday().size
-                    if (n == 0) Toast.makeText(this@MainActivity, "남은 출석이 없어 알림을 보내지 않아요.", Toast.LENGTH_SHORT).show()
-                    else Alarms.postReminder(this@MainActivity, n, again = false)
-                }
-            }, modifier = Modifier.fillMaxWidth())
-            SubText(
-                "출석 루트는 출석 화면을 열어 주기만 합니다. 출석 버튼은 직접 누르세요. 비밀번호를 묻거나 저장하지 않고, 모든 기록은 이 휴대폰에만 있습니다.",
-                Modifier.padding(top = 16.dp),
-            )
         }
     }
+
+    /** 21 → "오후 9시". */
+    private fun hourLabel(h: Int) = Rules.ampm(LocalTime.of(h, 0)).removeSuffix(":00") + "시"
 
     @Composable
     private fun SwitchRow(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
@@ -1578,10 +1481,8 @@ class MainActivity : ComponentActivity() {
         private const val KEY_TAB = "tab"
         /** 앱 아이콘 메뉴의 '출석 루트에 등록': 장소 탭을 연다. */
         const val ACTION_PLACES = "app.attendroute.action.PLACES"
-        /** 브라우저 탭의 [등록] 버튼. 브라우저가 지금 주소를 data로 채워 보낸다. */
+        /** 앱 안 브라우저의 [등록] 버튼. 지금 주소를 data, 제목을 EXTRA_SUBJECT로 보낸다. */
         const val ACTION_REGISTER_URL = "app.attendroute.action.REGISTER_URL"
-        private const val EXTRA_BROWSER = "app.attendroute.extra.BROWSER"
-        private const val REQ_REGISTER_URL = 41
 
         /** 하단 탭: 오늘·장소·설정. */
         private val TABS = listOf(

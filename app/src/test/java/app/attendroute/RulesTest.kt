@@ -146,11 +146,40 @@ class RulesTest {
         assertFalse(Rules.matchesApp("원스토어", "com.skt.skaf.A000Z00040", "네이버"))
     }
 
+    @Test fun appLinkOnlyForCustomSchemes() {
+        assertTrue(Rules.isAppLink("myapp://attend/list?x=1"))
+        assertFalse(Rules.isAppLink("https://example.com"))
+        assertFalse(Rules.isAppLink("example.com"))
+        assertFalse(Rules.isAppLink("myapp://attend/a b"))
+        assertNull(Rules.normalizeUrl("myapp://attend/list?x=1"))
+    }
+
     @Test fun webTargetOpensAddressOrSearches() {
         assertEquals("https://naver.com", Rules.webTarget(" naver.com "))
         assertEquals("https://m.site.kr/check", Rules.webTarget("https://m.site.kr/check"))
         assertEquals("https://m.search.naver.com/search.naver?query=%EC%BF%A0%ED%8C%A1+%EC%B6%9C%EC%84%9D", Rules.webTarget("쿠팡 출석"))
         assertEquals("https://m.search.naver.com/search.naver?query=%EC%BF%A0%ED%8C%A1", Rules.webTarget("쿠팡"))
         assertNull(Rules.webTarget("  "))
+    }
+
+    @Test fun afterLoginGoesToAttendPage() {
+        val t = "https://m.site.kr/attend"
+        // 출석 화면 → 로그인 화면으로 보내짐
+        assertEquals(true to false, Rules.afterPage(false, true, "https://m.site.kr/login", t, 0))
+        // 로그인 뒤 첫 화면에 옴 → 출석 화면으로
+        assertEquals(false to true, Rules.afterPage(true, false, "https://m.site.kr/", t, 0))
+        // 로그인 뒤 바로 출석 화면이면 그대로
+        assertEquals(false to false, Rules.afterPage(true, false, "https://m.site.kr/attend/#top", t, 0))
+        // 로그인 없이 다른 곳으로 옮겨 다니면 간섭하지 않음
+        assertEquals(false to false, Rules.afterPage(false, false, "https://m.site.kr/event", t, 0))
+        // 한도를 넘으면 더 보내지 않음
+        assertEquals(true to false, Rules.afterPage(true, false, "https://m.site.kr/", t, Rules.MAX_LOGIN_MOVES))
+    }
+
+    @Test fun ampmTime() {
+        assertEquals("오후 9:00", Rules.ampm(LocalTime.of(21, 0)))
+        assertEquals("오전 12:05", Rules.ampm(LocalTime.of(0, 5)))
+        assertEquals("오후 12:30", Rules.ampm(LocalTime.of(12, 30)))
+        assertEquals("오전 7:45", Rules.ampm(LocalTime.of(7, 45)))
     }
 }

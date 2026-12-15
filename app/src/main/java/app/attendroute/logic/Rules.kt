@@ -168,6 +168,32 @@ object Rules {
     fun extractUrl(text: String?): String? =
         text?.let { urlInText.find(it)?.value?.trimEnd('.', ',', ')', ']') }
 
+    /** 같은 화면 주소인지(스킴·끝의 /·# 뒤·대소문자 무시). */
+    fun sameAddress(a: String?, b: String?): Boolean {
+        fun key(u: String?) = u?.trim()?.substringBefore('#')?.substringAfter("://")?.trimEnd('/')?.lowercase()
+        return a != null && b != null && key(a) == key(b)
+    }
+
+    /** 로그인 뒤 출석 화면으로 다시 보내는 횟수 한도(로그인이 계속 실패할 때 끝없이 돌지 않게). */
+    const val MAX_LOGIN_MOVES = 3
+
+    /**
+     * 앱 안 브라우저: 페이지를 다 읽을 때마다 부른다. 로그인 화면을 지나 다른 화면에 왔으면 출석 화면으로 보낸다
+     * (2026-12-15 사용자: 로그인하면 사이트 첫 화면으로 가 버림). 돌려주는 값 = (로그인 화면을 지났는지, 출석 화면으로 보낼지).
+     */
+    fun afterPage(loginSeen: Boolean, isLoginPage: Boolean, url: String, target: String, moves: Int): Pair<Boolean, Boolean> = when {
+        isLoginPage -> true to false
+        sameAddress(url, target) -> false to false
+        loginSeen && moves < MAX_LOGIN_MOVES -> false to true
+        else -> loginSeen to false
+    }
+
+    /** "오후 9:00"처럼 오전·오후로 보인다. */
+    fun ampm(t: java.time.LocalTime): String {
+        val h = t.hour % 12
+        return (if (t.hour < 12) "오전 " else "오후 ") + (if (h == 0) 12 else h) + ":" + "%02d".format(t.minute)
+    }
+
     /**
      * '사이트 열기'에 적은 글을 열 주소로 바꾼다.
      * 빈칸 없이 점이 든 글(naver.com, https://…)은 그 주소, 나머지는 네이버 모바일 검색. 비었으면 null.
