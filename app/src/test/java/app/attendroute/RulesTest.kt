@@ -137,4 +137,12 @@ class RulesTest {
         assertEquals("11st", Rules.siteWord("https://shop.11st.co.kr/attend"))
         assertEquals("example", Rules.siteWord("https://attend-a.example.com"))
     }
+
+    @Test fun appSearchMatchesNameOrPackage() {
+        assertTrue(Rules.matchesApp("Galaxy Store", "com.sec.android.app.samsungapps", ""))
+        assertTrue(Rules.matchesApp("갤럭시 스토어", "com.sec.android.app.samsungapps", "갤럭시스토어"))
+        assertTrue(Rules.matchesApp("Galaxy Store", "com.sec.android.app.samsungapps", "galaxy"))
+        assertTrue(Rules.matchesApp("원스토어", "com.skt.skaf.A000Z00040", "skaf"))
+        assertFalse(Rules.matchesApp("원스토어", "com.skt.skaf.A000Z00040", "네이버"))
+    }
 }

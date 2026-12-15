@@ -101,32 +101,15 @@ class Repo(context: Context) {
     }
 
     /**
-     * 설치된 출석 앱 중 아직 등록하지 않은 곳을 자동으로 등록한다.
-     * 앱을 열 때마다 불러도 되고, 새로 등록한 곳의 이름을 돌려준다.
+     * 예전 주소로 등록된 확인된 출석 앱을 새 주소로 바꾼다(예: 이벤트 목록 → 출석 화면 바로).
+     * 설치된 출석 앱을 처음에 자동으로 등록하던 기능은 뺐다(2026-12-15 사용자: 처음엔 빈 상태로 시작).
      */
-    suspend fun seedKnown(isInstalled: (String) -> Boolean): List<String> {
-        // 예전 주소로 등록된 곳은 새 주소로 바꾼다(예: 이벤트 목록 → 출석 화면 바로).
+    suspend fun upgradeKnownUrls() {
         for (p in dao.places()) {
             val k = Catalog.upgradedUrl(Catalog.known, p.url) ?: continue
             val oldMemo = p.memo.isBlank() || p.memo.contains("맨 위의 '출석체크'")
             dao.updatePlace(p.copy(url = k.url, memo = if (oldMemo) k.memo else p.memo))
         }
-        val existing = dao.places()
-        val plan = Catalog.planSeed(
-            catalog = Catalog.known,
-            installed = Catalog.known.map { it.pkg }.filter(isInstalled).toSet(),
-            seeded = settings.seededKeys,
-            existingUrls = existing.map { it.url }.toSet(),
-            existingPkgs = existing.mapNotNull { it.targetPackage }.toSet(),
-        )
-        for (k in plan.add) {
-            dao.insertPlace(
-                Place(name = k.name, url = k.url, memo = k.memo, targetPackage = k.pkg, sortOrder = dao.maxOrder() + 1),
-            )
-        }
-        if (plan.markSeeded.isNotEmpty()) settings.seededKeys = settings.seededKeys + plan.markSeeded
-        if (plan.add.isNotEmpty()) refreshDoneDay(today())
-        return plan.add.map { it.name }
     }
 
     /** 완료로 기록한 곳을 건너뜀으로 고친다. */

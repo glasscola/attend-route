@@ -119,6 +119,13 @@ object Rules {
         return if (countrySecond && labels.size >= 3) labels[labels.size - 3] else second
     }
 
+    /** 앱 검색: 이름이나 패키지 이름에 검색어가 들어 있으면(공백·대소문자 무시) 맞는다. 빈 검색어는 모두. */
+    fun matchesApp(label: String, pkg: String, query: String): Boolean {
+        val q = query.replace(" ", "").lowercase()
+        if (q.isEmpty()) return true
+        return label.replace(" ", "").lowercase().contains(q) || pkg.lowercase().contains(q)
+    }
+
     /** 사이트 첫 화면 주소인가(경로·검색어 없음). 출석 화면이 아니라 첫 화면을 공유한 경우를 알린다. */
     fun isHomePage(url: String): Boolean {
         val u = runCatching { java.net.URI(url) }.getOrNull() ?: return false

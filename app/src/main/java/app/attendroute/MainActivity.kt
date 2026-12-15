@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -121,7 +122,6 @@ class MainActivity : ComponentActivity() {
     private val exactAsk = MutableStateFlow(false)
 
     /** 첫 실행(또는 새로 설치한 출석 앱)에서 자동 등록한 곳 이름. 안내 카드에 보인다. */
-    private val seededNames = MutableStateFlow<List<String>>(emptyList())
 
     /**
      * 차례로 열기 상태.
@@ -142,10 +142,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         repo = Repo(this)
         tab = savedInstanceState?.getInt(KEY_TAB, 0) ?: 0
-        lifecycleScope.launch {
-            val added = repo.seedKnown { pkg -> packageManager.getLaunchIntentForPackage(pkg) != null }
-            if (added.isNotEmpty()) seededNames.value = added
-        }
+        lifecycleScope.launch { repo.upgradeKnownUrls() }
         val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (Rules.handlesLaunch(restored = savedInstanceState != null, fromHistory = fromHistory)) handle(intent)
         lifecycleScope.launch {
@@ -469,7 +466,6 @@ class MainActivity : ComponentActivity() {
         onAdd: () -> Unit,
     ) {
         val scope = rememberCoroutineScope()
-        val seeded by seededNames.collectAsState()
         val askExact by exactAsk.collectAsState()
         var canNotify by remember { mutableStateOf(Alarms.canNotify(this)) }
         val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -523,17 +519,6 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxWidth(),
                             trailing = LineIcons.ArrowRight,
                         )
-                    }
-                }
-            }
-            if (seeded.isNotEmpty()) {
-                item {
-                    Notice(
-                        "설치된 출석 앱을 찾아 등록했어요",
-                        seeded.joinToString(", ") + "\n장소 탭에서 끄거나 지울 수 있어요.",
-                        Modifier.padding(top = 16.dp),
-                    ) {
-                        TextAction("확인", onClick = { seededNames.value = emptyList() })
                     }
                 }
             }
@@ -961,39 +946,38 @@ class MainActivity : ComponentActivity() {
         onManual: () -> Unit,
         onDismiss: () -> Unit,
     ) {
-        val scope = rememberCoroutineScope()
-        // 공유 버튼이 없는 곳을 위해 미리 찾아 둔 출석(설치돼 있고 아직 등록 안 한 것).
-        val suggestions = Catalog.known.filter { k ->
-            isInstalled(k.pkg) && places.none { it.url == k.url || it.targetPackage == k.pkg }
-        }
         AppDialog(
             title = "출석 화면 등록",
             onDismiss = onDismiss,
             actions = { DialogActions { TextAction("닫기", onClick = onDismiss, color = Ink.Navy) } },
         ) {
             listOf(
-                "출석할 앱이나 사이트를 여세요.",
-                "출석 화면에서 공유를 누르세요.",
-                "출석 루트를 선택하세요.",
+                "출석할 앱이나 사이트를 열고 출석 화면까지 들어가세요.",
+                "공유를 누르세요.",
+                "목록에서 ‘출석 루트에 등록’을 누르세요.",
             ).forEachIndexed { i, s ->
                 Row {
                     Text("${i + 1}.", modifier = Modifier.width(24.dp))
                     Text(s)
                 }
             }
+            // 공유가 어디 있는지 몰라 등록을 못 했다(2026-12-15 사용자). 브라우저별 위치를 적는다.
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(Dim.Radius))
+                    .background(Ink.Divider.copy(alpha = 0.6f))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text("공유 버튼 위치", fontWeight = FontWeight.SemiBold)
+                SubText("삼성 인터넷: 아래 오른쪽 [≡ 도구] → [공유]")
+                SubText("Chrome: 위 오른쪽 [⋮] → [공유]")
+                SubText("앱: 화면 안의 공유 아이콘, 없으면 [⋮]·[더보기] → [공유]")
+            }
             Spacer(Modifier.height(4.dp))
             PrimaryButton("앱 고르기", onClick = onPickApp, modifier = Modifier.fillMaxWidth())
             SecondaryButton("브라우저 열기", onClick = onBrowser, modifier = Modifier.fillMaxWidth())
-            suggestions.forEach { k ->
-                SecondaryButton(
-                    "추천 · ${k.name}",
-                    onClick = {
-                        scope.launch { repo.addPlace(k.name, k.url, k.pkg, k.memo) }
-                        onDismiss()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
             Spacer(Modifier.height(4.dp))
             Line()
             GuideLink("앱 첫 화면으로 등록", "공유 버튼이 없을 때", onNoShare)
@@ -1026,8 +1010,11 @@ class MainActivity : ComponentActivity() {
             pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
                 .filter { it.activityInfo.packageName != packageName }
                 .distinctBy { it.activityInfo.packageName }
-                .sortedBy { it.loadLabel(pm).toString() }
+                .map { it to it.loadLabel(pm).toString() }
+                .sortedBy { it.second }
         }
+        var query by remember { mutableStateOf("") }
+        val shown = remember(query, apps) { apps.filter { Rules.matchesApp(it.second, it.first.activityInfo.packageName, query) } }
         AppDialog(
             title = if (mode == GridMode.OPEN) "어느 앱에서 출석하세요?" else "첫 화면을 열 앱",
             onDismiss = onDismiss,
@@ -1038,10 +1025,11 @@ class MainActivity : ComponentActivity() {
                 if (mode == GridMode.OPEN) "앱이 열리면 출석 화면까지 들어가서 공유 → 출석 루트를 누르세요."
                 else "누르면 바로 등록돼요. 매일 그 앱의 첫 화면이 열려요.",
             )
+            AppSearchField(query) { query = it }
+            if (shown.isEmpty()) SubText("‘$query’ 앱을 찾지 못했어요.")
             LazyVerticalGrid(GridCells.Fixed(4), modifier = Modifier.heightIn(max = 420.dp)) {
-                items(apps.size) { i ->
-                    val info = apps[i]
-                    val label = remember(info) { info.loadLabel(packageManager).toString() }
+                items(shown.size, key = { shown[it].first.activityInfo.packageName }) { i ->
+                    val (info, label) = shown[i]
                     val icon = remember(info) {
                         info.loadIcon(packageManager).toBitmap(96, 96).asImageBitmap()
                     }
@@ -1165,19 +1153,33 @@ class MainActivity : ComponentActivity() {
                 .distinctBy { it.first }
                 .sortedBy { it.second }
         }
+        var query by remember { mutableStateOf("") }
+        val shown = remember(query, apps) { apps.filter { Rules.matchesApp(it.second, it.first, query) } }
         AppDialog(
             title = "열 앱 고르기",
             onDismiss = onDismiss,
             scroll = false,
             actions = { DialogActions { TextAction("닫기", onClick = onDismiss, color = Ink.Navy) } },
         ) {
+            AppSearchField(query) { query = it }
             LazyColumn(Modifier.fillMaxWidth()) {
-                item { PickerRow("자동(주소에 맞는 앱 → 브라우저)", strong = true) { onPick(null) } }
-                items(apps, key = { it.first }) { (pkgName, label) ->
+                if (query.isBlank()) item { PickerRow("자동(주소에 맞는 앱 → 브라우저)", strong = true) { onPick(null) } }
+                items(shown, key = { it.first }) { (pkgName, label) ->
                     PickerRow(label) { onPick(pkgName) }
                 }
             }
         }
+    }
+
+    /** 앱 목록 검색 칸. 앱 이름(초성 아님)이나 패키지 이름 일부로 찾는다. */
+    @Composable
+    private fun AppSearchField(query: String, onChange: (String) -> Unit) {
+        OutlinedTextField(
+            query, onChange,
+            label = { Text("앱 검색") }, singleLine = true,
+            placeholder = { Text("예: 갤럭시, 원스토어, 네이버") },
+            shape = FieldShape, colors = fieldColors(), modifier = Modifier.fillMaxWidth(),
+        )
     }
 
     @Composable
