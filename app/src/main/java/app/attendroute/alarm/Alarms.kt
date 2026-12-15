@@ -48,9 +48,9 @@ object Alarms {
         val settings = Settings(context)
         val now = LocalDateTime.now()
         // '정확한 시각에 알림' 설정은 뺐다(2026-12-15 사용자: 필요 없음). 할 수 있으면 늘 정확히, 못 하면 10분 창.
-        scheduleAt(context, KIND_MAIN, Rules.nextTrigger(now, settings.notifyTime), true)
+        scheduleAt(context, KIND_MAIN, Rules.nextTrigger(now, settings.notifyTime))
         val next = if (settings.hourlyRepeat) Rules.nextHourly(now, settings.notifyTime) else null
-        if (next != null) scheduleAt(context, KIND_REMIND, next, true) else cancel(context, KIND_REMIND)
+        if (next != null) scheduleAt(context, KIND_REMIND, next) else cancel(context, KIND_REMIND)
     }
 
     /** 다음 알림 시각(설정 화면 표시용). */
@@ -62,11 +62,11 @@ object Alarms {
         return if (hourly != null && hourly.isBefore(main)) hourly else main
     }
 
-    private fun scheduleAt(context: Context, kind: Int, time: LocalDateTime, exactWanted: Boolean) {
+    private fun scheduleAt(context: Context, kind: Int, time: LocalDateTime) {
         val am = context.getSystemService(AlarmManager::class.java)
         val at = time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val pi = pending(context, kind)
-        if (exactWanted && canExact(context) && kind == KIND_MAIN) {
+        if (canExact(context) && kind == KIND_MAIN) {
             // 매일 첫 알림은 알람시계 예약: 설치 직후 재부팅해 앱 대기 버킷이 '안 씀'이어도 미뤄지지 않는다
             // (2026-12-13 노트9에서 일반 정확 예약이 약 24시간 밀림). 기기에 따라 잠금 화면 등에 다음 알람으로 표시된다.
             val show = PendingIntent.getActivity(
@@ -74,7 +74,7 @@ object Alarms {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             am.setAlarmClock(AlarmManager.AlarmClockInfo(at, show), pi)
-        } else if (exactWanted && canExact(context)) {
+        } else if (canExact(context)) {
             am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         } else {
             // setAndAllowWhileIdle은 Android 10 노트9에서 창이 5시간 넘게 잡혔다(2026-12-13 확인).
@@ -152,7 +152,6 @@ class AlarmReceiver : BroadcastReceiver() {
             try {
                 val repo = Repo(context)
                 Alarms.scheduleAll(context)
-                if (repo.settings.restDay == repo.today()) return@launch
                 val remaining = repo.pendingToday().size
                 if (remaining > 0) Alarms.postReminder(context, remaining, again = kind == Alarms.KIND_REMIND)
             } finally {

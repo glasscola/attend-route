@@ -2,6 +2,8 @@ package app.attendroute.data
 
 import android.content.Context
 import app.attendroute.logic.Rules
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 
 /** 화면과 알림이 함께 쓰는 저장소 동작. */
@@ -24,7 +26,7 @@ class Repo(context: Context) {
         urlInput: String,
         memo: String,
         targetPackage: String?,
-    ): SaveResult {
+    ): SaveResult = adding.withLock {
         if (name.isBlank()) return SaveResult.EmptyName
         // 열 앱을 골랐으면 주소 없이도 저장한다(앱 첫 화면을 연다).
         val url = if (urlInput.isBlank() && targetPackage != null) {
@@ -62,16 +64,19 @@ class Repo(context: Context) {
     }
 
     /** 출석 화면에서 공유로 들어온 주소를 입력 창 없이 등록한다. */
-    suspend fun registerShared(url: String, name: String, pkg: String?, browser: String? = null): ShareResult {
+    suspend fun registerShared(url: String, name: String, pkg: String?, browser: String? = null): ShareResult = adding.withLock {
         val places = dao.places()
         places.firstOrNull { it.url == url }?.let { return ShareResult.Exists(it) }
         places.firstOrNull { Rules.sameSite(it.url, it.targetPackage, url, pkg) }
             ?.let { return ShareResult.SameSite(it, url, pkg, name, browser) }
-        return ShareResult.Added(addPlace(name, url, pkg, browser = browser))
+        return ShareResult.Added(insert(name, url, pkg, browser = browser))
     }
 
-    /** "새로 추가"를 고른 경우. */
-    suspend fun addPlace(name: String, url: String, pkg: String?, memo: String = "", browser: String? = null): Place {
+    /** "따로 추가"를 고른 경우. */
+    suspend fun addPlace(name: String, url: String, pkg: String?, memo: String = "", browser: String? = null): Place =
+        adding.withLock { insert(name, url, pkg, memo, browser) }
+
+    private suspend fun insert(name: String, url: String, pkg: String?, memo: String = "", browser: String? = null): Place {
         val id = dao.insertPlace(
             Place(name = name, url = url, memo = memo, targetPackage = pkg, sortOrder = dao.maxOrder() + 1,
                 browserPackage = browser),
@@ -94,9 +99,9 @@ class Repo(context: Context) {
     }
 
     /** 공유 버튼이 없는 앱: 앱 첫 화면을 여는 곳으로 등록한다. 이미 있으면 그곳을 돌려준다. */
-    suspend fun registerAppHome(pkg: String, label: String, memo: String): Pair<Place, Boolean> {
+    suspend fun registerAppHome(pkg: String, label: String, memo: String): Pair<Place, Boolean> = adding.withLock {
         dao.places().firstOrNull { it.targetPackage == pkg }?.let { return it to false }
-        return addPlace(label, "", pkg, memo) to true
+        return insert(label, "", pkg, memo) to true
     }
 
     /** 완료로 기록한 곳을 건너뜀으로 고친다. */
@@ -137,7 +142,9 @@ class Repo(context: Context) {
     }
 
     suspend fun setEnabled(place: Place, enabled: Boolean) {
-        dao.updatePlace(place.copy(enabled = enabled))
+        // 화면이 들고 있던 옛 값으로 덮어쓰지 않게 최신 값을 다시 읽는다.
+        val now = dao.place(place.id) ?: return
+        dao.updatePlace(now.copy(enabled = enabled))
         refreshDoneDay(today())
     }
 
@@ -159,6 +166,8 @@ class Repo(context: Context) {
     }
 
     companion object {
+        /** 같은 곳이 동시에 두 번 들어가지 않게 추가·등록을 한 번에 하나씩 한다(공유 두 번·빠른 두 번 누름). */
+        private val adding = Mutex()
         const val STATUS_DONE = "DONE"
         const val STATUS_SKIPPED = "SKIPPED"
     }

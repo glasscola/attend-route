@@ -9,10 +9,6 @@ import android.os.Build
 import android.widget.RemoteViews
 import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings as SysSettings
@@ -130,8 +126,6 @@ class MainActivity : ComponentActivity() {
     private val today = MutableStateFlow(Rules.dayKey(LocalDate.now()))
     private var tab by mutableIntStateOf(0)
 
-    /** 첫 실행(또는 새로 설치한 출석 앱)에서 자동 등록한 곳 이름. 안내 카드에 보인다. */
-
     /**
      * 차례로 열기 상태.
      * [routeOpenId] = 차례로 열기로 연 곳, [routeAway] = 그 화면으로 나가 있는 중.
@@ -234,12 +228,14 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: Intent?) {
         when (intent?.action) {
             ACTION_START -> {
-                // 출석 화면에서 알림으로 돌아온 경우는 onStart가 처리한다(두 곳이 겹쳐 열리지 않게).
+                // 출석 화면에서 알림으로 돌아온 경우는 onResume이 처리한다(두 곳이 겹쳐 열리지 않게).
                 val counting = autoNext.value?.paused == false
                 if (!routeAway && !returning && !counting) lifecycleScope.launch { startNext() }
             }
             ACTION_PLACES -> tab = 1
-            ACTION_REGISTER_URL -> registerFromWeb(intent)
+            // 우리 브라우저 탭 버튼만 받는다(다른 앱이 보낸 등록 요청은 무시).
+            ACTION_REGISTER_URL ->
+                if (intent.getStringExtra(EXTRA_TOKEN) == repo.settings.registerToken) registerFromWeb(intent)
             Intent.ACTION_SEND -> {
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT)
                 val url = Rules.extractUrl(text)
@@ -275,7 +271,7 @@ class MainActivity : ComponentActivity() {
 
     /**
      * 공유를 보낸 앱. 등록하려고 연 앱(pendingPkg)이 먼저이고, 없으면 보낸 앱(referrer).
-     * 브라우저는 넣지 않는다(브라우저 탭으로 열어 로그인을 유지).
+     * 브라우저는 넣지 않는다(사이트는 출석 루트 안 브라우저로 연다).
      */
     private fun sharePackage(): String? {
         val fromRef = referrer?.takeIf { it.scheme == "android-app" }?.host
@@ -283,7 +279,7 @@ class MainActivity : ComponentActivity() {
             .firstOrNull { it != packageName && it != "android" && !isBrowser(it) && isInstalled(it) }
     }
 
-    /** 공유를 보낸 앱이 브라우저면 그 브라우저(다음부터 그 브라우저 탭으로 연다). */
+    /** 공유를 보낸 앱이 브라우저면 그 브라우저(기록만 남긴다). */
     private fun shareBrowser(): String? =
         referrer?.takeIf { it.scheme == "android-app" }?.host
             ?.takeIf { it != packageName && isBrowser(it) }
@@ -320,7 +316,7 @@ class MainActivity : ComponentActivity() {
         bubble.show(onRegister = { registerFromBubble(pkg) }, onClose = { bubble.hide() })
         Toast.makeText(
             this,
-            if (!bubble.isShown) "출석체크 화면까지 들어가서 [공유] → [출석 루트]를 누르세요"
+            if (!bubble.isShown) "출석 화면까지 들어가서 [공유] → [출석 루트]를 누르세요"
             else "출석 화면에서 [공유] → [출석 루트], 공유가 없으면 [등록]을 누르세요 (버튼은 맨 아래로 끌어내면 닫혀요)",
             Toast.LENGTH_LONG,
         ).show()
@@ -355,6 +351,7 @@ class MainActivity : ComponentActivity() {
         val browser = CustomTabsClient.getPackageName(this, listOf(CHROME), true)
             ?: CustomTabsClient.getPackageName(this, null)
         val back = Intent(this, MainActivity::class.java).setAction(ACTION_REGISTER_URL)
+            .putExtra(EXTRA_TOKEN, repo.settings.registerToken)
         val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
         val pending = PendingIntent.getActivity(this, REQ_REGISTER_URL, back, PendingIntent.FLAG_UPDATE_CURRENT or mutable)
         val bar = RemoteViews(packageName, R.layout.ct_register_bar)
@@ -371,7 +368,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** 브라우저 탭의 [등록]: 브라우저가 넘겨준 지금 주소를 등록한다(제목은 오지 않아 사이트 이름, 등록 창에서 고칠 수 있음). */
+    /** 브라우저 탭의 [등록]: 브라우저가 넘겨준 지금 주소와 제목으로 등록한다(제목이 없으면 사이트 이름, 등록 창에서 고칠 수 있음). */
     private fun registerFromWeb(intent: Intent) {
         val url = intent.dataString?.let { Rules.normalizeUrl(it) }
         if (url == null) {
@@ -398,7 +395,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** 오늘 남은 첫 장소를 열고 진행 화면을 띄운다. */
+    /**
+     * 오늘 남은 첫 장소를 열고 진행 화면을 띄운다.
+     * 버튼에서 부를 때는 lifecycleScope로 부른다: 시작하자마자 카드가 바뀌어 카드의 scope가 취소되면
+     * 다음 곳을 열지 못한다(2026-12-15 노트9: [지금 열기]를 눌러도 열리지 않음).
+     */
     private suspend fun startNext() {
         autoJob?.cancel()
         autoNext.value = null
@@ -427,6 +428,8 @@ class MainActivity : ComponentActivity() {
 
     /** 차례로 열기로 연다. 돌아오면 완료로 기록된다. */
     private fun openRoute(place: Place) {
+        // 버튼을 빠르게 두 번 누르면 같은 곳이 두 번 열리던 것을 막는다.
+        if (routeOpenId == place.id && SystemClock.elapsedRealtime() - routeOpenedAt < DOUBLE_TAP_MS) return
         runningId.value = place.id
         routeAway = false
         if (Opener.open(this, place) == Opener.How.FAILED) {
@@ -600,7 +603,6 @@ class MainActivity : ComponentActivity() {
         val byId = records.associateBy { it.placeId }
         val remaining = active.count { it.id !in byId }
         val streak = Rules.streak(doneDays.toSet(), LocalDate.now())
-        val resting = repo.settings.restDay == repo.today()
         // 아래는 표시용 집계(켜 둔 곳만, 기존 기록을 그대로 읽는다). 건너뜀은 완료 수에 넣지 않는다.
         val doneCount = active.count { byId[it.id]?.status == Repo.STATUS_DONE }
         val skippedCount = active.count { byId[it.id]?.status == Repo.STATUS_SKIPPED }
@@ -617,7 +619,7 @@ class MainActivity : ComponentActivity() {
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     when {
                         auto != null -> AutoSummary(auto, places, byId, remaining)
-                        active.isEmpty() -> EmptySummary(places.isNotEmpty(), streak, resting, onAdd)
+                        active.isEmpty() -> EmptySummary(places.isNotEmpty(), streak, onAdd)
                         else -> {
                             StatusLine("오늘 남은 출석")
                             if (remaining == 0) Figure("0", "곳 · 오늘 출석 끝") else Figure("$remaining", "곳")
@@ -631,7 +633,7 @@ class MainActivity : ComponentActivity() {
                                 "$doneCount / ${active.size} 완료" + if (skippedCount > 0) " · ${skippedCount}곳 건너뜀" else "",
                                 color = Ink.Sub, modifier = Modifier.weight(1f),
                             )
-                            Text("연속 ${streak}일" + if (resting) " · 오늘은 쉬는 날" else "", color = Ink.Sub)
+                            Text("연속 ${streak}일", color = Ink.Sub)
                         }
                     }
                     Spacer(Modifier.height(16.dp))
@@ -640,7 +642,7 @@ class MainActivity : ComponentActivity() {
                         current != null -> RunningBlock(current, active, byId.keys)
                         remaining > 0 && running == null -> PrimaryButton(
                             "출석 시작",
-                            onClick = { scope.launch { startNext() } },
+                            onClick = { lifecycleScope.launch { startNext() } },
                             modifier = Modifier.fillMaxWidth(),
                             trailing = LineIcons.ArrowRight,
                         )
@@ -687,13 +689,13 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun EmptySummary(hasPlaces: Boolean, streak: Int, resting: Boolean, onAdd: () -> Unit) {
+    private fun EmptySummary(hasPlaces: Boolean, streak: Int, onAdd: () -> Unit) {
         Text(
             "출석할 곳을 등록하세요", fontSize = 22.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 8.dp),
         )
         if (hasPlaces) SubText("장소 탭에서 다시 켤 수 있어요.", Modifier.padding(top = 4.dp))
-        SubText("연속 ${streak}일" + if (resting) " · 오늘은 쉬는 날" else "", Modifier.padding(top = 4.dp))
+        SubText("연속 ${streak}일", Modifier.padding(top = 4.dp))
         Spacer(Modifier.height(16.dp))
         PrimaryButton("출석 화면 추가", onClick = onAdd, modifier = Modifier.fillMaxWidth(), leading = LineIcons.Plus)
     }
@@ -728,7 +730,7 @@ class MainActivity : ComponentActivity() {
         if (!auto.paused && auto.next != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PrimaryButton("멈춤", onClick = { pauseCountdown() }, modifier = Modifier.weight(1f), leading = LineIcons.Pause)
-                SecondaryButton("지금 열기", onClick = { scope.launch { startNext() } }, modifier = Modifier.weight(1f))
+                SecondaryButton("지금 열기", onClick = { lifecycleScope.launch { startNext() } }, modifier = Modifier.weight(1f))
             }
             ReopenAfterLogin(auto.doneId)
         } else {
@@ -736,7 +738,7 @@ class MainActivity : ComponentActivity() {
             if (remaining > 0 || status == Repo.STATUS_DONE) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (remaining > 0) {
-                        PrimaryButton("계속", onClick = { scope.launch { startNext() } }, modifier = Modifier.weight(1f))
+                        PrimaryButton("계속", onClick = { lifecycleScope.launch { startNext() } }, modifier = Modifier.weight(1f))
                     }
                     if (status == Repo.STATUS_DONE) {
                         SecondaryButton(
@@ -771,7 +773,6 @@ class MainActivity : ComponentActivity() {
     /** 출석 화면을 열어 둔 동안(또는 바로 돌아왔을 때) 고르는 조작. */
     @Composable
     private fun RunningBlock(place: Place, active: List<Place>, recorded: Set<Long>) {
-        val scope = rememberCoroutineScope()
         val index = active.indexOfFirst { it.id == place.id } + 1
         Column(Modifier.fillMaxWidth()) {
             Line()
@@ -785,22 +786,20 @@ class MainActivity : ComponentActivity() {
             )
             if (place.memo.isNotBlank()) Text(place.memo, modifier = Modifier.padding(top = 4.dp))
             SubText(
-                "출석 화면에서 직접 출석하고 돌아오면 완료로 기록하고 다음 곳을 열어요. " +
-                    "바로 돌아왔거나 열리지 않았으면 아래에서 고르세요. " +
-                    "로그인 화면이 나오면 로그인한 뒤 돌아와서 [출석 화면 다시 열기]를 누르세요. 다음부터는 바로 들어가요.",
+                "출석하고 돌아오면 완료로 기록하고 다음 곳을 열어요. 바로 돌아왔거나 열리지 않았으면 아래에서 고르세요.",
                 Modifier.padding(top = 6.dp),
             )
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PrimaryButton(
                     "완료하고 다음",
-                    onClick = { scope.launch { repo.mark(place.id, Repo.STATUS_DONE); startNext() } },
+                    onClick = { lifecycleScope.launch { repo.mark(place.id, Repo.STATUS_DONE); startNext() } },
                     modifier = Modifier.weight(1f),
                     enabled = place.id !in recorded,
                 )
                 SecondaryButton(
                     "건너뛰기",
-                    onClick = { scope.launch { repo.mark(place.id, Repo.STATUS_SKIPPED); startNext() } },
+                    onClick = { lifecycleScope.launch { repo.mark(place.id, Repo.STATUS_SKIPPED); startNext() } },
                     modifier = Modifier.weight(1f),
                     enabled = place.id !in recorded,
                 )
@@ -990,6 +989,7 @@ class MainActivity : ComponentActivity() {
         var picking by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf<String?>(null) }
         var errorAt by remember { mutableStateOf<Field?>(null) }
+        var saving by remember { mutableStateOf(false) }
         AppDialog(
             title = if (draft.id == null) "출석할 곳 추가" else "출석할 곳 수정",
             onDismiss = onDismiss,
@@ -997,8 +997,16 @@ class MainActivity : ComponentActivity() {
                 DialogActions {
                     TextAction("취소", onClick = onDismiss, color = Ink.Sub)
                     PrimaryButton("저장", onClick = {
+                        // 두 번 누르면 같은 곳이 두 번 저장되던 것을 막는다.
+                        if (saving) return@PrimaryButton
+                        saving = true
                         scope.launch {
-                            when (repo.savePlace(draft.id, name, url, memo, pkg)) {
+                            val result = try {
+                                repo.savePlace(draft.id, name, url, memo, pkg)
+                            } finally {
+                                saving = false
+                            }
+                            when (result) {
                                 Repo.SaveResult.Ok -> onDismiss()
                                 Repo.SaveResult.BadUrl -> { error = "주소 형식을 확인하세요."; errorAt = Field.URL }
                                 Repo.SaveResult.Duplicate -> { error = "이미 등록한 주소예요."; errorAt = Field.URL }
@@ -1035,7 +1043,7 @@ class MainActivity : ComponentActivity() {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("열 앱", fontWeight = FontWeight.SemiBold)
-                    SubText(pkg?.let { appLabel(it) } ?: "자동(주소에 맞는 앱 → 브라우저)")
+                    SubText(pkg?.let { appLabel(it) } ?: "자동(주소에 맞는 앱, 없으면 앱 안 브라우저)")
                 }
                 TextAction("바꾸기", onClick = { picking = true }, description = "열 앱 바꾸기")
             }
@@ -1252,7 +1260,7 @@ class MainActivity : ComponentActivity() {
         ) {
             AppSearchField(query) { query = it }
             LazyColumn(Modifier.fillMaxWidth()) {
-                if (query.isBlank()) item { PickerRow("자동(주소에 맞는 앱 → 브라우저)", strong = true) { onPick(null) } }
+                if (query.isBlank()) item { PickerRow("자동(주소에 맞는 앱, 없으면 앱 안 브라우저)", strong = true) { onPick(null) } }
                 items(shown, key = { it.first }) { (pkgName, label) ->
                     PickerRow(label) { onPick(pkgName) }
                 }
@@ -1370,8 +1378,12 @@ class MainActivity : ComponentActivity() {
                 Alarms.scheduleAll(this@MainActivity)
             }
             Line()
+            SubText("출석 루트 ${versionName()}", Modifier.padding(top = 16.dp))
         }
     }
+
+    private fun versionName(): String =
+        runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
 
     /** 21 → "오후 9시". */
     private fun hourLabel(h: Int) = Rules.ampm(LocalTime.of(h, 0)).removeSuffix(":00") + "시"
@@ -1410,6 +1422,8 @@ class MainActivity : ComponentActivity() {
         /** 브라우저 탭의 [등록] 버튼. 브라우저가 지금 주소를 data로 채워 보낸다. */
         const val ACTION_REGISTER_URL = "app.attendroute.action.REGISTER_URL"
         private const val REQ_REGISTER_URL = 41
+        private const val EXTRA_TOKEN = "app.attendroute.extra.TOKEN"
+        private const val DOUBLE_TAP_MS = 1500L
         private const val CHROME = "com.android.chrome"
         private const val START_PAGE = "https://www.google.com"
 

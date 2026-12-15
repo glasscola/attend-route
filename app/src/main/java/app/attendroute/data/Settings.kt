@@ -16,15 +16,14 @@ class Settings(context: Context) {
         get() = prefs.getBoolean(KEY_HOURLY, true)
         set(value) = prefs.edit().putBoolean(KEY_HOURLY, value).apply()
 
-    /** 정확한 시각 알림을 쓸지. 기본은 켬. 권한이 없으면 10분 창으로 예약된다. */
-    var exactWanted: Boolean
-        get() = prefs.getBoolean(KEY_EXACT, true)
-        set(value) = prefs.edit().putBoolean(KEY_EXACT, value).apply()
-
-    /** "오늘은 쉬기"를 누른 날짜(yyyy-MM-dd). */
-    var restDay: String
-        get() = prefs.getString(KEY_REST, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_REST, value).apply()
+    /**
+     * 브라우저 탭 [등록] 버튼이 보내는 표식. 이 값이 맞을 때만 받은 주소를 등록한다
+     * (출석 루트는 공유를 받으려고 다른 앱에 열려 있어서, 다른 앱이 등록을 흉내 내지 못하게).
+     */
+    val registerToken: String
+        get() = prefs.getString(KEY_TOKEN, null) ?: java.util.UUID.randomUUID().toString().also {
+            prefs.edit().putString(KEY_TOKEN, it).apply()
+        }
 
     /**
      * 등록하려고 연 앱. 그 앱의 출석 화면에서 공유가 들어오면 이 앱으로 열도록 저장한다.
@@ -44,7 +43,6 @@ class Settings(context: Context) {
         const val KEY_PENDING_AT = "pending_at"
         const val KEY_NOTIFY = "notify_time"
         const val KEY_HOURLY = "hourly_repeat"
-        const val KEY_EXACT = "exact_wanted"
-        const val KEY_REST = "rest_day"
+        const val KEY_TOKEN = "register_token"
     }
 }

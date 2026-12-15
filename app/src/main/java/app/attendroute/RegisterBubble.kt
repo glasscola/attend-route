@@ -13,8 +13,8 @@ import android.widget.ImageView
 /**
  * '앱 고르기'로 다른 앱을 열었을 때 화면 아래에 띄우는 둥근 [등록] 버튼.
  * 공유 버튼이 없는 앱에서도 등록할 수 있게 한다(2026-12-15 사용자 요청).
- * 다른 앱이 지금 어느 화면인지는 Android가 알려 주지 않으므로, 누르면 그 '앱'을 등록한다
- * (확인된 출석 앱은 출석 화면 주소로, 나머지는 앱 첫 화면으로). '다른 앱 위에 표시' 권한이 필요하다.
+ * 다른 앱이 지금 어느 화면인지는 Android가 알려 주지 않으므로, 누르면 그 '앱'을 앱 첫 화면으로 등록한다.
+ * '다른 앱 위에 표시' 권한이 필요하다.
  */
 class RegisterBubble(context: Context) {
     private val app = context.applicationContext

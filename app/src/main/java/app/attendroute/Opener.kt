@@ -78,7 +78,7 @@ object Opener {
                     )
                     return How.NATIVE_APP
                 } catch (_: ActivityNotFoundException) {
-                    // 아래 브라우저 탭으로.
+                    // 아래 출석 루트 안 브라우저로.
                 }
             }
         }

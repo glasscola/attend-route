@@ -13,8 +13,9 @@ android {
         applicationId = "app.attendroute.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 4
+        // 버전 이름은 V4, V5, V6…(2026-12-15 사용자). 올릴 때 versionCode도 같은 숫자로.
+        versionName = "V4"
     }
 
     signingConfigs {

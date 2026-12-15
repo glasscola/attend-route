@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * 출석할 곳. [targetPackage]가 있으면 그 앱으로 주소를 연다.
- * [browserPackage]는 공유해 준 브라우저(예: 삼성 인터넷). 그 브라우저 탭으로 열어 로그인을 유지한다.
+ * [browserPackage]는 공유해 준 브라우저(예: 삼성 인터넷). 기록만 남긴다(사이트는 출석 루트 안 브라우저로 연다).
  */
 @Entity(tableName = "place")
 data class Place(

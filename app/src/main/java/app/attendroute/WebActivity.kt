@@ -81,6 +81,9 @@ class WebActivity : ComponentActivity() {
             builtInZoomControls = true
             displayZoomControls = false
             setSupportMultipleWindows(false)
+            // 사이트가 폰 안의 파일을 읽지 못하게 한다(Android 10 이하는 기본이 켬).
+            allowFileAccess = false
+            allowContentAccess = false
         }
         view.webViewClient = Client()
         view.webChromeClient = object : WebChromeClient() {
@@ -112,6 +115,7 @@ class WebActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        web?.let { (it.parent as? ViewGroup)?.removeView(it) }
         web?.destroy()
         web = null
         super.onDestroy()
@@ -150,6 +154,8 @@ class WebActivity : ComponentActivity() {
 
     /** 사이트가 다른 앱(카카오톡·스토어 등)을 부르면 그 앱으로 넘긴다. 이 앱 안의 화면은 열지 않는다. */
     private fun openOutside(view: WebView, url: String) {
+        val scheme = Uri.parse(url).scheme?.lowercase()
+        if (scheme == null || scheme in BLOCKED_SCHEMES) return
         val intent = if (url.startsWith("intent:")) {
             runCatching { Intent.parseUri(url, Intent.URI_INTENT_SCHEME) }.getOrNull()?.apply {
                 component = null
@@ -159,6 +165,8 @@ class WebActivity : ComponentActivity() {
         } else {
             Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
         } ?: return
+        // 웹 페이지가 출석 루트 자신의 화면을 부르지 못하게 한다.
+        if (intent.`package` == packageName || intent.data?.scheme?.lowercase() in BLOCKED_SCHEMES) return
         try {
             startActivity(intent)
         } catch (_: ActivityNotFoundException) {
@@ -241,6 +249,7 @@ class WebActivity : ComponentActivity() {
 
     companion object {
         private const val EXTRA_URL = "app.attendroute.web.URL"
+        private val BLOCKED_SCHEMES = setOf("file", "content", "javascript", "data", "about")
 
         /** 화면에 보이는 비밀번호 칸이 있으면 로그인 화면으로 본다. */
         private const val PASSWORD_VISIBLE =

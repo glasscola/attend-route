@@ -16,7 +16,7 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
-        <!-- 공유를 보낸 앱이 브라우저인지 확인한다(브라우저면 브라우저 탭으로 열어 로그인 유지). -->
+        <!-- 공유를 보낸 앱이 브라우저인지, 주소를 받는 전용 앱이 있는지 확인한다. -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.BROWSABLE" />
@@ -30,7 +30,7 @@
 
     <application
         android:name=".AttendApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
