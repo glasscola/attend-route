@@ -119,10 +119,6 @@ class MainActivity : ComponentActivity() {
     /** 방금 공유한 화면에 대한 안내(오류 화면·로그인 화면·사이트 첫 화면). */
     private enum class ShareNote { NONE, ERROR, LOGIN, HOME, APP_HOME }
 
-    /** 다른 앱 위에 띄우는 [등록] 버튼과, 그 권한을 기다리는 앱. */
-    private lateinit var bubble: RegisterBubble
-    private val overlayAsk = MutableStateFlow<String?>(null)
-    private var overlayWaiting: String? = null
     private val shareNote = MutableStateFlow(ShareNote.NONE)
     private val today = MutableStateFlow(Rules.dayKey(LocalDate.now()))
 
@@ -152,7 +148,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repo = Repo(this)
-        bubble = RegisterBubble(this)
         tab = savedInstanceState?.getInt(KEY_TAB, 0) ?: 0
         val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (Rules.handlesLaunch(restored = savedInstanceState != null, fromHistory = fromHistory)) handle(intent)
@@ -184,20 +179,6 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         refreshAlertState()
         checkReturned()
-        // '다른 앱 위에 표시'를 허용하고 돌아왔으면 그 앱을 [등록] 버튼과 함께 연다.
-        val waiting = overlayWaiting
-        if (waiting != null && RegisterBubble.canShow(this)) {
-            overlayWaiting = null
-            launchWithBubble(waiting)
-        } else {
-            // 출석 루트로 돌아오면 떠 있던 [등록] 버튼은 치운다.
-            bubble.hide()
-        }
-    }
-
-    override fun onDestroy() {
-        bubble.hide()
-        super.onDestroy()
     }
 
     override fun onPause() {
@@ -363,51 +344,18 @@ class MainActivity : ComponentActivity() {
         ).any { it.activityInfo.packageName == pkg }
 
     /**
-     * 등록하려고 앱을 연다. 출석 화면에서 공유하면 그 앱으로 열리게 저장된다.
-     * 공유 버튼이 없는 앱이 많아 화면 아래에 둥근 [등록] 버튼을 띄운다(권한이 없으면 먼저 묻는다).
+     * 앱 고르기: 고른 앱을 바로 등록한다. 앱은 첫 화면까지 열린다(2026-12-16 사용자 결정).
+     * 다른 앱 위 [등록] 버튼·화면 읽기는 쓰지 않는다: 그 권한들이 Play 프로텍트와 '제한된 설정'에 막혔다.
+     * 앱 안의 출석 화면을 바로 열고 싶으면 그 화면에서 [공유] → [출석 루트](주소가 공유되는 앱만).
      */
-    private fun openForRegister(pkg: String) {
+    private fun registerApp(pkg: String) {
         if (packageManager.getLaunchIntentForPackage(pkg) == null) return
-        if (RegisterBubble.canShow(this)) launchWithBubble(pkg) else overlayAsk.value = pkg
-    }
-
-    /** 등록하려고 열 화면: 그 앱의 첫 화면. 다른 앱의 출석 화면 주소를 미리 넣어 두지 않는다(2026-12-15 사용자). */
-    private fun openIntentFor(pkg: String): Intent? = packageManager.getLaunchIntentForPackage(pkg)
-
-    private fun launchWithBubble(pkg: String) {
-        val open = openIntentFor(pkg) ?: return
-        repo.settings.pendingPkg = pkg
-        try {
-            startActivity(open)
-        } catch (_: android.content.ActivityNotFoundException) {
-            Toast.makeText(this, "이 앱을 열 수 없어요.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        bubble.show(onRegister = { registerFromBubble(pkg) }, onClose = { bubble.hide() })
-        Toast.makeText(
-            this,
-            if (!bubble.isShown) "출석 화면까지 들어가서 [공유] → [출석 루트]를 누르세요"
-            else "출석 화면에서 [공유] → [출석 루트], 공유가 없으면 [등록]을 누르세요 (버튼은 맨 아래로 끌어내면 닫혀요)",
-            Toast.LENGTH_LONG,
-        ).show()
-    }
-
-    /**
-     * [등록] 버튼: 그 앱을 앱 첫 화면으로 등록하고 출석 루트로 돌아온다.
-     * 다른 앱의 지금 화면은 Android가 알려 주지 않는다. 그 화면 그대로 등록하려면 공유를 쓴다.
-     */
-    private fun registerFromBubble(pkg: String) {
-        bubble.hide()
         repo.settings.pendingPkg = null
         lifecycleScope.launch {
             val (p, isNew) = repo.registerAppHome(pkg, appLabel(pkg), "")
             shareNote.value = ShareNote.APP_HOME
             shareOutcome.value = if (isNew) Repo.ShareResult.Added(p) else Repo.ShareResult.Exists(p)
             tab = 1
-            startActivity(
-                Intent(this@MainActivity, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
-            )
         }
     }
 
@@ -615,44 +563,7 @@ class MainActivity : ComponentActivity() {
         if (grid) {
             AppGrid(onDismiss = { grid = false }) { pkg, _ ->
                 grid = false
-                openForRegister(pkg)
-            }
-        }
-        val askOverlay by overlayAsk.collectAsState()
-        askOverlay?.let { pkg ->
-            AppDialog(
-                title = "등록 버튼 띄우기",
-                onDismiss = { overlayAsk.value = null },
-                actions = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PrimaryButton(
-                            "허용하러 가기",
-                            onClick = {
-                                overlayAsk.value = null
-                                overlayWaiting = pkg
-                                startActivity(
-                                    Intent(
-                                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                        Uri.parse("package:$packageName"),
-                                    ),
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        TextAction(
-                            "버튼 없이 열기",
-                            onClick = {
-                                overlayAsk.value = null
-                                repo.settings.pendingPkg = pkg
-                                openIntentFor(pkg)?.let { runCatching { startActivity(it) } }
-                            },
-                            modifier = Modifier.fillMaxWidth(), color = Ink.Navy,
-                        )
-                    }
-                },
-            ) {
-                Text("공유 버튼이 없는 앱에서도 등록할 수 있게, 앱 위에 둥근 [등록] 버튼을 띄워요.")
-                Text("‘출석 루트’의 ‘다른 앱 위에 표시’를 켜고 뒤로 돌아오세요.", color = Ink.Sub)
+                registerApp(pkg)
             }
         }
         outcome?.let { o -> ShareOutcomeDialog(o, onRename = { editing = Draft.of(it) }) }
@@ -1157,7 +1068,8 @@ class MainActivity : ComponentActivity() {
             Spacer(Modifier.height(4.dp))
             PrimaryButton("앱 고르기", onClick = onPickApp, modifier = Modifier.fillMaxWidth())
             SecondaryButton("사이트 열기", onClick = onBrowser, modifier = Modifier.fillMaxWidth())
-            SubText("두 버튼으로 열면 화면에 [등록] 버튼이 떠서 공유 없이도 등록돼요.")
+            SubText("사이트 열기: 출석 화면까지 들어가서 아래 [등록]을 누르면 그 출석 화면이 바로 열려요.")
+            SubText("앱 고르기: 고른 앱이 등록돼요. 앱은 첫 화면까지 열려요.")
         }
     }
 
@@ -1180,7 +1092,7 @@ class MainActivity : ComponentActivity() {
             scroll = false,
             actions = { DialogActions { TextAction("닫기", onClick = onDismiss, color = Ink.Navy) } },
         ) {
-            SubText("앱이 열리면 출석 화면까지 들어가서 공유 → 출석 루트, 공유가 없으면 화면의 [등록]을 누르세요.")
+            SubText("고른 앱이 바로 등록돼요. 알림을 누르면 그 앱의 첫 화면이 열려요.")
             AppSearchField(query) { query = it }
             if (shown.isEmpty()) SubText("‘$query’ 앱을 찾지 못했어요.")
             LazyVerticalGrid(GridCells.Fixed(4), modifier = Modifier.heightIn(max = 420.dp)) {
@@ -1258,7 +1170,7 @@ class MainActivity : ComponentActivity() {
                         )
                         ShareNote.APP_HOME -> Text(
                             "앱 첫 화면으로 등록됐어요. 출석 화면까지는 직접 들어가야 해요. " +
-                                "공유 버튼이 있는 앱이면 출석 화면에서 공유하면 바로 열려요.",
+                                "출석 화면이 웹사이트면 ‘사이트 열기’로 등록하면 그 화면이 바로 열려요.",
                             color = Ink.Sub,
                         )
                         ShareNote.NONE -> Text("다음부터 이 출석 화면이 바로 열려요.")
@@ -1270,7 +1182,11 @@ class MainActivity : ComponentActivity() {
                 onDismiss = close,
                 actions = { DialogActions { PrimaryButton("확인", onClick = close) } },
             ) {
-                Text("${shownName(o.place)}의 출석 화면과 같아요.")
+                val note by shareNote.collectAsState()
+                Text(
+                    if (note == ShareNote.APP_HOME) "${shownName(o.place)}은(는) 이미 등록돼 있어요."
+                    else "${shownName(o.place)}의 출석 화면과 같아요.",
+                )
             }
             is Repo.ShareResult.SameSite -> AppDialog(
                 title = "출석 화면을 바꿀까요?",

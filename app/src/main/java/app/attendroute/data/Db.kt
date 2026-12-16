@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
 /**
  * 출석할 곳. [targetPackage]가 있으면 그 앱으로 주소를 연다.
  * [browserPackage]는 공유해 준 브라우저(예: 삼성 인터넷). 기록만 남긴다(사이트는 출석 루트 안 브라우저로 연다).
+ * [linkRule]이 있으면 [url]은 등록 때 만든 링크이고, 열 때는 최신 링크 표로 다시 만든 링크를 쓴다.
  */
 @Entity(tableName = "place")
 data class Place(
@@ -30,6 +31,10 @@ data class Place(
     val sortOrder: Int = 0,
     val enabled: Boolean = true,
     val browserPackage: String? = null,
+    /** 앱 출석 링크 표(LinkTable)의 줄 이름. 있으면 열 때마다 최신 표로 링크를 다시 만든다(2026-12-16). */
+    val linkRule: String? = null,
+    /** 등록 때 화면에서 읽은 값(줄의 {1}{2}…). LinkTable.joinArgs 형식. */
+    val linkArgs: String? = null,
 )
 
 /** 하루에 한 곳당 한 줄. 기본키가 (날짜, 장소)라 연타해도 두 번 기록되지 않는다. */
@@ -111,7 +116,7 @@ interface AttendDao {
     }
 }
 
-@Database(entities = [Place::class, CheckRecord::class, DoneDay::class], version = 2, exportSchema = true)
+@Database(entities = [Place::class, CheckRecord::class, DoneDay::class], version = 3, exportSchema = true)
 abstract class AttendDb : RoomDatabase() {
     abstract fun dao(): AttendDao
 
@@ -125,9 +130,17 @@ abstract class AttendDb : RoomDatabase() {
             }
         }
 
+        /** 앱 출석 링크 표의 줄 이름과 읽은 값을 기억하는 칸 추가. 기존 장소는 null(저장한 주소 그대로). */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE place ADD COLUMN linkRule TEXT")
+                db.execSQL("ALTER TABLE place ADD COLUMN linkArgs TEXT")
+            }
+        }
+
         fun get(context: Context): AttendDb = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AttendDb::class.java, "attend.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build().also { instance = it }
         }
     }

@@ -11,3 +11,6 @@ captures/
 keystore.properties
 .serena/
 .vscode/
+
+# 블로그용 사용 설명서(깃허브에 올리지 않음)
+docs/blog/

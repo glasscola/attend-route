@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- 앱 고르기로 연 다른 앱 위에 둥근 [등록] 버튼을 띄운다(RegisterBubble). -->
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 정한 시각 정각에 알림. 안드로이드 13+는 USE_EXACT_ALARM(설치하면 바로 허용), 12는 SCHEDULE_EXACT_ALARM.

@@ -13,9 +13,9 @@ android {
         applicationId = "app.attendroute.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
+        versionCode = 7
         // 버전 이름은 V4, V5, V6…(2026-12-15 사용자). 올릴 때 versionCode도 같은 숫자로.
-        versionName = "V6"
+        versionName = "V7"
     }
 
     signingConfigs {
@@ -41,6 +41,13 @@ android {
             // 환경 변수가 있으면 정식 키, 없으면 실기기 시험용 디버그 키로 서명한다
             // (이미 설치된 시험 앱은 디버그 키라 정식 키 APK로는 덮어쓸 수 없다).
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // 실기기 검증용 시험판: -Pverify 로 빌드하면 설치된 정식 앱을 덮어쓰지 않게 패키지 이름을 바꾼다.
+            if (project.hasProperty("verify")) {
+                applicationIdSuffix = ".verify"
+                versionNameSuffix = "-verify"
+                // 시험판만: 저장된 등록 값을 adb로 꺼내 보려고. 정식판은 그대로.
+                isDebuggable = true
+            }
         }
     }
     compileOptions {
