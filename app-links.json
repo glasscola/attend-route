@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "note": "출석 루트 앱 출석 링크 표. 위에서부터 처음 맞는 줄을 쓴다. 형식은 app/src/main/java/app/attendroute/logic/LinkTable.kt 참고.",
   "rules": [
     {
@@ -14,7 +14,8 @@
         "출석패스",
         "출석 패스"
       ],
-      "link": "onestore://common/gamification/list?provider=humanworks"
+      "link": "onestore://common/webview_service?url={param}&userTokenType=web",
+      "param": "https://m.onestore.co.kr/v2/ko-kr/smartpass"
     },
     {
       "id": "onestore-daily-points",
