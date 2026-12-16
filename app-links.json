@@ -1,22 +1,31 @@
 {
-  "version": 1,
+  "version": 2,
   "note": "출석 루트 앱 출석 링크 표. 위에서부터 처음 맞는 줄을 쓴다. 형식은 app/src/main/java/app/attendroute/logic/LinkTable.kt 참고.",
   "rules": [
     {
       "id": "onestore-smartpass",
       "package": "com.skt.skaf.A000Z00040",
       "name": "원스토어 스마트패스",
-      "urlAny": ["smartpass"],
-      "textAny": ["스마트패스", "출석패스", "출석 패스"],
-      "link": "onestore://common/webview_service?url={param}&userTokenType=web",
-      "param": "https://m.onestore.co.kr/v2/ko-kr/smartpass"
+      "urlAny": [
+        "smartpass"
+      ],
+      "textAny": [
+        "스마트패스",
+        "출석패스",
+        "출석 패스"
+      ],
+      "link": "onestore://common/gamification/list?provider=humanworks"
     },
     {
       "id": "onestore-daily-points",
       "package": "com.skt.skaf.A000Z00040",
       "name": "원스토어 날마다 포인트",
-      "activityAny": ["HumanworksLandingActivity"],
-      "textAny": ["날마다 포인트"],
+      "activityAny": [
+        "HumanworksLandingActivity"
+      ],
+      "textAny": [
+        "날마다 포인트"
+      ],
       "link": "onestore://common/gamification/list?provider=humanworks"
     },
     {
@@ -24,7 +33,9 @@
       "package": "com.sec.android.app.samsungapps",
       "name": "갤럭시 스토어 위클리 출석체크",
       "urlRegex": "https://gmp\\.samsungapps\\.com/resources/(\\d+)/Activated/",
-      "textAny": ["출석체크"],
+      "textAny": [
+        "출석체크"
+      ],
       "link": "https://apps.samsung.com/appquery/GMPLaunch?action=each_event&url={param}",
       "param": "https://gmp.samsungapps.com/resources/{1}/Activated/html/Main/index.html?t=prm"
     },
@@ -40,7 +51,9 @@
       "id": "aliexpress-coins",
       "package": "com.alibaba.aliexpresshd",
       "name": "알리익스프레스 코인",
-      "urlAny": ["coin-index"],
+      "urlAny": [
+        "coin-index"
+      ],
       "link": "https://m.aliexpress.com/p/coin-index/index.html?_immersiveMode=true&from=myaenew&adc_translate=true&adc_manifest=coinindex&disableNav=YES&wh_ttid=adc"
     }
   ]
